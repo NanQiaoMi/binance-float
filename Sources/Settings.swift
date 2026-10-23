@@ -10,7 +10,7 @@ enum ProxyMode: String, Codable, CaseIterable, Identifiable {
 
 struct AppSettings: Codable, Equatable {
     var refreshInterval: Double = 3
-    var opacity: Double = 0.98
+    var opacity: Double = 0.72
     var alwaysOnTop: Bool = true
     var privacyMode: Bool = false
     var testnet: Bool = false

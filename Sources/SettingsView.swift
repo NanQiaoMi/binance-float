@@ -29,7 +29,7 @@ struct SettingsView: View {
             }
         }
         .frame(width: 468, height: 668)
-        .background(Color(hex: 0x0D1117))
+        .background(Color(hex: 0x0E0E10))
         .preferredColorScheme(.dark)
         .alert("清除本地曲线记录？", isPresented: $confirmClearHistory) {
             Button("取消", role: .cancel) {}
@@ -186,13 +186,16 @@ struct SettingsView: View {
                 .controlSize(.small)
 
                 HStack(spacing: 10) {
-                    Text("不透明度").font(.system(size: 11.5)).frame(width: 64, alignment: .leading)
-                    Slider(value: $model.settings.opacity, in: 0.7...1.0)
+                    Text("背景不透明度").font(.system(size: 11.5)).frame(width: 82, alignment: .leading)
+                    Slider(value: $model.settings.opacity, in: 0.45...1.0)
                     Text("\(Int((model.settings.opacity * 100).rounded()))%")
                         .font(.system(size: 10).monospacedDigit())
                         .foregroundColor(Theme.sub)
                         .frame(width: 34, alignment: .trailing)
                 }
+                Text("只影响磨砂玻璃底板，文字始终完全清晰；数值越低越通透。")
+                    .font(.system(size: 9.5))
+                    .foregroundColor(Theme.dim)
             }
         }
     }
@@ -378,12 +381,12 @@ struct SettingsCard<Content: View>: View {
         .padding(13)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(Color.white.opacity(0.035))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.055), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.055), lineWidth: 0.8)
         )
     }
 }

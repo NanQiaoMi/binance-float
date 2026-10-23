@@ -8,17 +8,17 @@ struct WidgetActions {
 
 enum WidgetMetrics {
     static let expandedWidth: CGFloat = 424
-    static let compactWidth: CGFloat = 280
+    static let compactWidth: CGFloat = 288
     static let rowHeight: CGFloat = 46
     static let maxRows = 8
     static let emptyHeight: CGFloat = 64
     static let compactHeight: CGFloat = 64
-    static let chartHeight: CGFloat = 158
+    static let chartHeight: CGFloat = 162
 
     static func contentHeight(count: Int, hasError: Bool, compact: Bool) -> CGFloat {
         if compact { return compactHeight }
         let list = count == 0 ? emptyHeight : CGFloat(min(count, maxRows)) * rowHeight
-        var height: CGFloat = 12 + 22 + 10 + 48 + 8 + 16 + 12 + chartHeight + 12 + 16 + 4 + list + 8 + 22 + 12
+        var height: CGFloat = 14 + 24 + 10 + 48 + 8 + 16 + 12 + chartHeight + 12 + 16 + 4 + list + 8 + 22 + 14
         if hasError { height += 44 }
         return height
     }
@@ -38,19 +38,24 @@ struct WidgetView: View {
                     .transition(.opacity)
             }
         }
-        .animation(.easeInOut(duration: 0.22), value: model.settings.compact)
+        .animation(Motion.panel, value: model.settings.compact)
         .frame(width: model.settings.compact ? WidgetMetrics.compactWidth : WidgetMetrics.expandedWidth,
                height: layoutHeight)
-        .background(WidgetBackground())
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(WidgetBackground(tint: model.settings.opacity))
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.10), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .strokeBorder(
+                    LinearGradient(colors: [Color.white.opacity(0.18), Color.white.opacity(0.045)],
+                                   startPoint: .top, endPoint: .bottom),
+                    lineWidth: 0.9
+                )
         )
         .overlay(alignment: .top) {
             WindowDragStrip()
                 .frame(height: 10)
         }
+        .preferredColorScheme(.dark)
         .contextMenu {
             Button("立即刷新") { Task { await model.refresh() } }
             Button(model.settings.privacyMode ? "显示金额" : "隐藏金额") { model.togglePrivacy() }
@@ -111,14 +116,14 @@ struct ExpandedWidgetView: View {
             positionsSection.padding(.top, 12)
             footer.padding(.top, 8)
         }
-        .padding(.horizontal, 14)
-        .padding(.top, 12)
-        .padding(.bottom, 12)
+        .padding(.horizontal, 16)
+        .padding(.top, 14)
+        .padding(.bottom, 14)
         .background(alignment: .topTrailing) {
             RadialGradient(colors: [heroGlow, .clear],
-                           center: .topTrailing, startRadius: 0, endRadius: 210)
-                .frame(width: 330, height: 250)
-                .offset(x: 60, y: -90)
+                           center: .topTrailing, startRadius: 0, endRadius: 220)
+                .frame(width: 340, height: 260)
+                .offset(x: 56, y: -96)
                 .allowsHitTesting(false)
                 .animation(.easeInOut(duration: 0.7), value: heroGlow)
         }
@@ -126,17 +131,17 @@ struct ExpandedWidgetView: View {
 
     private var heroGlow: Color {
         guard model.portfolio?.account != nil else { return Color.clear }
-        return pnlColor.opacity(model.settings.privacyMode ? 0.04 : 0.10)
+        return pnlColor.opacity(model.settings.privacyMode ? 0.03 : 0.08)
     }
 
     private var header: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 4) {
             Circle()
                 .fill(statusColor)
                 .frame(width: 6, height: 6)
-                .shadow(color: statusColor.opacity(0.8), radius: 4)
+                .shadow(color: statusColor.opacity(0.85), radius: 4)
             Text("币安合约")
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: 13, weight: .semibold))
                 .foregroundColor(Theme.text)
             Text(model.settings.testnet ? "模拟" : "实盘")
                 .font(.system(size: 8.5, weight: .bold))
@@ -146,7 +151,7 @@ struct ExpandedWidgetView: View {
                 .background(
                     Capsule().fill((model.settings.testnet ? Theme.amber : Theme.green).opacity(0.13))
                 )
-            Spacer(minLength: 6)
+            Spacer(minLength: 4)
             IconButton(symbol: model.settings.privacyMode ? "eye.slash" : "eye",
                        help: model.settings.privacyMode ? "显示金额" : "隐藏金额",
                        active: model.settings.privacyMode) {
@@ -170,32 +175,31 @@ struct ExpandedWidgetView: View {
                 actions.hide()
             }
         }
-        .frame(height: 22)
+        .frame(height: 24)
     }
 
     private var hero: some View {
         HStack(alignment: .bottom, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("总权益")
-                    .font(.system(size: 10))
+                    .font(.system(size: 10.5))
                     .foregroundColor(Theme.sub)
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     if model.settings.privacyMode {
                         Text("••••")
-                            .font(.system(size: 23, weight: .semibold).monospacedDigit())
+                            .font(.system(size: 26, weight: .semibold, design: .rounded).monospacedDigit())
                             .foregroundColor(Theme.text)
                     } else if let account = model.portfolio?.account {
                         AnimatedMoneyText(value: account.equity)
-                            .font(.system(size: 24, weight: .semibold).monospacedDigit())
+                            .font(.system(size: 27, weight: .semibold, design: .rounded).monospacedDigit())
                             .foregroundColor(Theme.text)
-                            .minimumScaleFactor(0.75)
-                            .animation(.easeOut(duration: 0.6), value: account.equity)
+                            .minimumScaleFactor(0.72)
                         Text("USDT")
                             .font(.system(size: 9.5, weight: .medium))
                             .foregroundColor(Theme.dim)
                     } else {
                         Text("——")
-                            .font(.system(size: 24, weight: .semibold))
+                            .font(.system(size: 27, weight: .semibold, design: .rounded))
                             .foregroundColor(Theme.dim)
                     }
                 }
@@ -203,30 +207,32 @@ struct ExpandedWidgetView: View {
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 4) {
                 Text("浮动盈亏")
-                    .font(.system(size: 10))
+                    .font(.system(size: 10.5))
                     .foregroundColor(Theme.sub)
-                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
                     if model.settings.privacyMode {
                         Text("••••")
-                            .font(.system(size: 17, weight: .semibold).monospacedDigit())
+                            .font(.system(size: 18, weight: .semibold, design: .rounded).monospacedDigit())
                             .foregroundColor(pnlColor)
+                            .frame(width: 94, alignment: .trailing)
                     } else if let account = model.portfolio?.account {
                         AnimatedMoneyText(value: account.unrealizedPnL, signed: true)
-                            .font(.system(size: 17, weight: .semibold).monospacedDigit())
+                            .font(.system(size: 18, weight: .semibold, design: .rounded).monospacedDigit())
+                            .foregroundColor(pnlColor)
+                            .minimumScaleFactor(0.78)
+                            .frame(width: 94, alignment: .trailing)
+                        AnimatedPercentText(value: account.pnlPct)
+                            .font(.system(size: 9.5, weight: .semibold, design: .rounded).monospacedDigit())
                             .foregroundColor(pnlColor)
                             .minimumScaleFactor(0.8)
-                            .animation(.easeOut(duration: 0.55), value: account.unrealizedPnL)
-                        AnimatedPercentText(value: account.pnlPct)
-                            .font(.system(size: 9, weight: .semibold).monospacedDigit())
-                            .foregroundColor(pnlColor)
-                            .padding(.horizontal, 4)
-                            .padding(.vertical, 1.5)
+                            .frame(width: 54, alignment: .center)
+                            .padding(.vertical, 2)
                             .background(Capsule().fill(pnlColor.opacity(0.13)))
-                            .animation(.easeOut(duration: 0.55), value: account.pnlPct)
                     } else {
                         Text("——")
-                            .font(.system(size: 17, weight: .semibold))
+                            .font(.system(size: 18, weight: .semibold, design: .rounded))
                             .foregroundColor(Theme.dim)
+                            .frame(width: 94, alignment: .trailing)
                     }
                 }
             }
@@ -240,17 +246,21 @@ struct ExpandedWidgetView: View {
             let account = model.portfolio?.account
             StatItem(label: "可用", value: account?.availableBalance, style: .money,
                      privacy: model.settings.privacyMode)
+                .frame(width: 95, alignment: .leading)
             StatDivider()
             StatItem(label: "占用", value: account?.initialMargin, style: .money,
                      privacy: model.settings.privacyMode)
+                .frame(width: 95, alignment: .leading)
             StatDivider()
             StatItem(label: "风险率", value: account.map { $0.marginRatio }, style: .percent,
                      color: riskColor, privacy: model.settings.privacyMode)
-            Spacer(minLength: 6)
+                .frame(width: 95, alignment: .leading)
+            Spacer(minLength: 4)
             TimelineView(.periodic(from: .now, by: 1)) { _ in
                 Text(updateAgeText)
                     .font(.system(size: 9.5).monospacedDigit())
                     .foregroundColor(Theme.dim)
+                    .frame(width: 54, alignment: .trailing)
             }
         }
         .frame(height: 16)
@@ -308,9 +318,9 @@ struct ExpandedWidgetView: View {
                                 .transition(.opacity.combined(with: .move(edge: .top)))
                             if index < positions.count - 1 {
                                 Rectangle()
-                                    .fill(Color.white.opacity(0.05))
+                                    .fill(Color.white.opacity(0.055))
                                     .frame(height: 0.5)
-                                    .padding(.horizontal, 10)
+                                    .padding(.horizontal, 12)
                             }
                         }
                     }
@@ -321,14 +331,14 @@ struct ExpandedWidgetView: View {
         }
         .frame(height: positions.isEmpty ? WidgetMetrics.emptyHeight : CGFloat(min(positions.count, WidgetMetrics.maxRows)) * WidgetMetrics.rowHeight)
         .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color.white.opacity(0.025))
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Color.white.opacity(0.028))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.045), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.055), lineWidth: 0.8)
         )
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private var emptyState: some View {
@@ -440,20 +450,18 @@ struct CompactWidgetView: View {
                         .foregroundColor(Theme.sub)
                     if model.settings.privacyMode {
                         Text("••••")
-                            .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                            .font(.system(size: 13.5, weight: .semibold, design: .rounded).monospacedDigit())
                             .foregroundColor(pnlColor)
                     } else if let account {
                         AnimatedMoneyText(value: account.unrealizedPnL, signed: true)
-                            .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                            .font(.system(size: 13.5, weight: .semibold, design: .rounded).monospacedDigit())
                             .foregroundColor(pnlColor)
-                            .animation(.easeOut(duration: 0.5), value: account.unrealizedPnL)
                         AnimatedPercentText(value: account.pnlPct)
-                            .font(.system(size: 8.5, weight: .medium).monospacedDigit())
+                            .font(.system(size: 9, weight: .medium, design: .rounded).monospacedDigit())
                             .foregroundColor(pnlColor)
-                            .animation(.easeOut(duration: 0.5), value: account.pnlPct)
                     } else {
                         Text("——")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.system(size: 13.5, weight: .semibold, design: .rounded))
                             .foregroundColor(Theme.dim)
                     }
                 }
@@ -471,7 +479,7 @@ struct CompactWidgetView: View {
                 model.toggleCompact()
             }
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 14)
         .frame(width: WidgetMetrics.compactWidth, height: WidgetMetrics.compactHeight)
         .animation(.easeInOut(duration: 0.25), value: pnlColor)
         .animation(.easeInOut(duration: 0.25), value: model.settings.privacyMode)
@@ -547,7 +555,6 @@ struct PositionRow: View {
                         .foregroundColor(position.pnlColor)
                         .minimumScaleFactor(0.8)
                         .frame(width: 76, alignment: .trailing)
-                        .animation(.easeOut(duration: 0.5), value: position.unrealizedPnL)
                 }
                 if privacy {
                     Text("••")
@@ -560,7 +567,6 @@ struct PositionRow: View {
                         .foregroundColor(position.pnlColor.opacity(0.9))
                         .minimumScaleFactor(0.75)
                         .frame(width: 52, alignment: .trailing)
-                        .animation(.easeOut(duration: 0.5), value: position.roe)
                 }
             }
             HStack(spacing: 4) {
@@ -612,16 +618,16 @@ struct IconButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 10, weight: .semibold))
+                .font(.system(size: 11, weight: .medium))
                 .foregroundColor(active ? Theme.green : (hovered ? Theme.text : Theme.sub))
-                .frame(width: 22, height: 22)
+                .frame(width: 24, height: 24)
                 .background(
-                    Circle().fill(Color.white.opacity(hovered ? 0.09 : 0.001))
+                    Circle().fill(Color.white.opacity(hovered ? 0.10 : 0.001))
                 )
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .animation(.easeOut(duration: 0.12), value: hovered)
+        .animation(Motion.hover, value: hovered)
         .animation(.easeInOut(duration: 0.16), value: active)
         .onHover { hovered = $0 }
         .help(help)
@@ -655,12 +661,10 @@ struct StatItem: View {
                     AnimatedMoneyText(value: value)
                         .font(.system(size: 10, weight: .medium).monospacedDigit())
                         .foregroundColor(color)
-                        .animation(.easeOut(duration: 0.55), value: value)
                 case .percent:
                     AnimatedPercentText(value: value, signed: false)
                         .font(.system(size: 10, weight: .medium).monospacedDigit())
                         .foregroundColor(color)
-                        .animation(.easeOut(duration: 0.55), value: value)
                 }
             } else {
                 Text("——")
@@ -676,7 +680,7 @@ struct StatDivider: View {
         Rectangle()
             .fill(Color.white.opacity(0.07))
             .frame(width: 0.5, height: 9)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 7)
     }
 }
 
@@ -719,13 +723,16 @@ struct ErrorBanner: View {
 }
 
 struct WidgetBackground: View {
+    var tint: Double
+
     var body: some View {
         ZStack {
             VisualEffectView(material: .hudWindow, blendingMode: .behindWindow)
-            LinearGradient(colors: [Color(hex: 0x151C26).opacity(0.985), Color(hex: 0x080B0F).opacity(0.995)],
-                           startPoint: .top, endPoint: .bottom)
-            LinearGradient(colors: [Color.white.opacity(0.05), Color.clear],
+            Theme.glass.opacity(min(1, max(0, tint)))
+            LinearGradient(colors: [Color.white.opacity(0.06), Color.clear],
                            startPoint: .top, endPoint: .center)
+            LinearGradient(colors: [Color.clear, Color.black.opacity(0.10)],
+                           startPoint: .center, endPoint: .bottom)
         }
     }
 }
@@ -736,6 +743,7 @@ struct VisualEffectView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSVisualEffectView {
         let view = NSVisualEffectView()
+        view.appearance = NSAppearance(named: .darkAqua)
         view.material = material
         view.blendingMode = blendingMode
         view.state = .active
@@ -744,6 +752,7 @@ struct VisualEffectView: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: NSVisualEffectView, context: Context) {
+        nsView.appearance = NSAppearance(named: .darkAqua)
         nsView.material = material
         nsView.blendingMode = blendingMode
         nsView.state = .active

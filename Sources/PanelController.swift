@@ -45,7 +45,7 @@ final class FloatingPanelController {
         hosting.frame = NSRect(origin: .zero, size: initialSize)
         hosting.autoresizingMask = [.width, .height]
         hosting.wantsLayer = true
-        hosting.layer?.cornerRadius = 18
+        hosting.layer?.cornerRadius = 22
         hosting.layer?.masksToBounds = true
         panel.contentView = hosting
 
@@ -54,7 +54,7 @@ final class FloatingPanelController {
             openSettings: { [weak self] in self?.onOpenSettings?() }
         ))
 
-        panel.alphaValue = CGFloat(model.settings.opacity)
+        panel.alphaValue = 1
         applyLevel()
 
         moveObserver = NotificationCenter.default.addObserver(
@@ -98,7 +98,7 @@ final class FloatingPanelController {
             hasPositioned = true
             savePosition()
         }
-        let target = CGFloat(model.settings.opacity)
+        let target: CGFloat = 1
         if !panel.isVisible {
             panel.alphaValue = 0
             panel.orderFrontRegardless()
@@ -206,7 +206,9 @@ final class FloatingPanelController {
 
     private func applyLevel(_ settings: AppSettings? = nil) {
         let s = settings ?? model.settings
-        panel.alphaValue = CGFloat(s.opacity)
+        // The opacity slider controls the glass tint inside the content, not
+        // the whole window, so text stays perfectly crisp.
+        panel.alphaValue = 1
         panel.level = s.alwaysOnTop ? .floating : .normal
         panel.hasShadow = true
     }
@@ -238,7 +240,7 @@ final class SettingsWindowController: NSWindowController {
         window.center()
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: .darkAqua)
-        window.backgroundColor = NSColor(calibratedRed: 0.05, green: 0.065, blue: 0.09, alpha: 1)
+        window.backgroundColor = NSColor(calibratedRed: 0.055, green: 0.055, blue: 0.06, alpha: 1)
         window.titlebarAppearsTransparent = false
         super.init(window: window)
     }

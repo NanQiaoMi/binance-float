@@ -1,17 +1,28 @@
 import SwiftUI
 
 enum Theme {
-    static let bg = Color(hex: 0x0B0E11)
-    static let surface = Color(hex: 0x141920)
-    static let surfaceHi = Color(hex: 0x1B222B)
-    static let stroke = Color.white.opacity(0.08)
-    static let text = Color(hex: 0xEAECEF)
-    static let sub = Color(hex: 0x8B95A5)
-    static let dim = Color(hex: 0x5C6673)
-    static let green = Color(hex: 0x2EBD85)
-    static let red = Color(hex: 0xF6465D)
-    static let amber = Color(hex: 0xF0B90B)
-    static let blue = Color(hex: 0x4C8DFF)
+    // Apple's dark-mode system palette, tuned for a dark glass surface.
+    static let bg = Color(hex: 0x0A0B0D)
+    static let surface = Color(hex: 0x141416)
+    static let surfaceHi = Color(hex: 0x1C1C1E)
+    static let stroke = Color.white.opacity(0.085)
+    static let text = Color(hex: 0xF5F5F7)
+    static let sub = Color(hex: 0xA1A1A6)
+    static let dim = Color(hex: 0x6E6E73)
+    static let green = Color(hex: 0x30D158)
+    static let red = Color(hex: 0xFF453A)
+    static let amber = Color(hex: 0xFFD60A)
+    static let blue = Color(hex: 0x0A84FF)
+    static let glass = Color(hex: 0x060709)
+}
+
+enum Motion {
+    static let number = Animation.spring(response: 0.42, dampingFraction: 0.86)
+    static let quickNumber = Animation.spring(response: 0.32, dampingFraction: 0.9)
+    static let chip = Animation.spring(response: 0.32, dampingFraction: 0.88)
+    static let chart = Animation.easeInOut(duration: 0.5)
+    static let hover = Animation.easeOut(duration: 0.14)
+    static let panel = Animation.easeInOut(duration: 0.24)
 }
 
 extension Color {
