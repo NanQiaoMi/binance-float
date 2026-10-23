@@ -1,0 +1,6 @@
+.build/
+.devhome/
+.shots/
+dist/*.app/
+dist/*.zip
+*.log

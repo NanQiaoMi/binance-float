@@ -1,0 +1,106 @@
+import SwiftUI
+
+enum PositionSide: String {
+    case long = "LONG"
+    case short = "SHORT"
+
+    var label: String { self == .long ? "多" : "空" }
+    var color: Color { self == .long ? Theme.green : Theme.red }
+}
+
+struct Position: Identifiable {
+    let symbol: String
+    let side: PositionSide
+    let quantity: Double
+    let entryPrice: Double
+    let markPrice: Double
+    let unrealizedPnL: Double
+    let liquidationPrice: Double
+    let leverage: Int
+    let isolated: Bool
+
+    var id: String { symbol + "-" + side.rawValue }
+
+    var displaySymbol: String {
+        var s = symbol
+        if let r = s.range(of: "_") { s = String(s[..<r.lowerBound]) }
+        let quotes = ["USDT", "USDC", "FDUSD", "BUSD", "TUSD", "USD1", "DAI"]
+        for q in quotes where s.hasSuffix(q) && s.count > q.count {
+            s.removeLast(q.count)
+            break
+        }
+        return s
+    }
+
+    var notional: Double { abs(quantity) * markPrice }
+    var initialMargin: Double { leverage > 0 ? abs(quantity) * entryPrice / Double(leverage) : 0 }
+
+    var roe: Double {
+        guard initialMargin > 0 else { return 0 }
+        return unrealizedPnL / initialMargin * 100
+    }
+
+    var pnlPctOfNotional: Double {
+        guard notional > 0 else { return 0 }
+        return unrealizedPnL / notional * 100
+    }
+
+    var liquidationDistancePct: Double? {
+        guard liquidationPrice > 0, markPrice > 0, liquidationPrice < 1e12 else { return nil }
+        return abs(liquidationPrice - markPrice) / markPrice * 100
+    }
+
+    var isProfit: Bool { unrealizedPnL >= 0 }
+    var pnlColor: Color { isProfit ? Theme.green : Theme.red }
+}
+
+struct AccountSnapshot {
+    let equity: Double
+    let walletBalance: Double
+    let unrealizedPnL: Double
+    let availableBalance: Double
+    let maintenanceMargin: Double
+    let positionMargin: Double
+    let initialMargin: Double
+    let multiAssetMode: Bool
+
+    var pnlPct: Double { walletBalance > 0 ? unrealizedPnL / walletBalance * 100 : 0 }
+    var marginRatio: Double { equity > 0 ? maintenanceMargin / equity * 100 : 0 }
+}
+
+struct Portfolio {
+    let account: AccountSnapshot
+    let positions: [Position]
+    let updatedAt: Date
+    let latencyMS: Int
+
+    var totalPositionNotional: Double { positions.reduce(0) { $0 + $1.notional } }
+}
+
+enum LoadStatus: Equatable {
+    case idle
+    case connecting
+    case live
+    case degraded
+    case failed
+
+    var isError: Bool { self == .degraded || self == .failed }
+}
+
+struct KeyPair: Codable, Equatable {
+    var key: String
+    var secret: String
+    var source: String?
+
+    var maskedKey: String {
+        guard key.count > 10 else { return "••••" }
+        return key.prefix(6) + "…" + key.suffix(4)
+    }
+}
+
+struct StoredCredentials: Codable {
+    var live: KeyPair?
+    var testnet: KeyPair?
+    var importedAt: Date?
+    var sourceFile: String?
+}

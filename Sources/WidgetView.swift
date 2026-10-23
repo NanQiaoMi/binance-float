@@ -1,0 +1,761 @@
+import SwiftUI
+import AppKit
+
+struct WidgetActions {
+    var hide: () -> Void
+    var openSettings: () -> Void
+}
+
+enum WidgetMetrics {
+    static let expandedWidth: CGFloat = 424
+    static let compactWidth: CGFloat = 280
+    static let rowHeight: CGFloat = 46
+    static let maxRows = 8
+    static let emptyHeight: CGFloat = 64
+    static let compactHeight: CGFloat = 64
+    static let chartHeight: CGFloat = 158
+
+    static func contentHeight(count: Int, hasError: Bool, compact: Bool) -> CGFloat {
+        if compact { return compactHeight }
+        let list = count == 0 ? emptyHeight : CGFloat(min(count, maxRows)) * rowHeight
+        var height: CGFloat = 12 + 22 + 10 + 48 + 8 + 16 + 12 + chartHeight + 12 + 16 + 4 + list + 8 + 22 + 12
+        if hasError { height += 44 }
+        return height
+    }
+}
+
+struct WidgetView: View {
+    @ObservedObject var model: AppModel
+    let actions: WidgetActions
+
+    var body: some View {
+        Group {
+            if model.settings.compact {
+                CompactWidgetView(model: model, actions: actions)
+                    .transition(.opacity)
+            } else {
+                ExpandedWidgetView(model: model, actions: actions)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.22), value: model.settings.compact)
+        .frame(width: model.settings.compact ? WidgetMetrics.compactWidth : WidgetMetrics.expandedWidth,
+               height: layoutHeight)
+        .background(WidgetBackground())
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.10), lineWidth: 1)
+        )
+        .overlay(alignment: .top) {
+            WindowDragStrip()
+                .frame(height: 10)
+        }
+        .contextMenu {
+            Button("立即刷新") { Task { await model.refresh() } }
+            Button(model.settings.privacyMode ? "显示金额" : "隐藏金额") { model.togglePrivacy() }
+            Button(model.settings.compact ? "展开悬浮窗" : "收起为小窗") { model.toggleCompact() }
+            Divider()
+            Button("设置…") { actions.openSettings() }
+            Button("隐藏悬浮窗") { actions.hide() }
+            Divider()
+            Button("退出") { model.quit() }
+        }
+    }
+
+    private var layoutHeight: CGFloat {
+        let count = model.portfolio?.positions.count ?? 0
+        let hasError = model.status == .failed || model.status == .degraded
+        return WidgetMetrics.contentHeight(count: count, hasError: hasError, compact: model.settings.compact)
+    }
+}
+
+// MARK: - Expanded
+
+struct ExpandedWidgetView: View {
+    @ObservedObject var model: AppModel
+    let actions: WidgetActions
+    @State private var hoveredPositionID: String?
+
+    private var positions: [Position] {
+        model.portfolio?.positions ?? []
+    }
+
+    private var statusColor: Color {
+        switch model.status {
+        case .live: return Theme.green
+        case .connecting: return Theme.amber
+        case .failed, .degraded: return Theme.red
+        case .idle: return Theme.dim
+        }
+    }
+
+    private var bannerText: String? {
+        guard model.status == .failed || model.status == .degraded else { return nil }
+        return model.lastError ?? "连接异常"
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            if let bannerText {
+                ErrorBanner(text: bannerText) {
+                    Task { await model.refresh() }
+                }
+                .padding(.top, 8)
+            }
+            hero.padding(.top, 10)
+            statsRow.padding(.top, 8)
+            EquityChartCard(model: model)
+                .padding(.top, 12)
+            positionsSection.padding(.top, 12)
+            footer.padding(.top, 8)
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 12)
+        .padding(.bottom, 12)
+        .background(alignment: .topTrailing) {
+            RadialGradient(colors: [heroGlow, .clear],
+                           center: .topTrailing, startRadius: 0, endRadius: 210)
+                .frame(width: 330, height: 250)
+                .offset(x: 60, y: -90)
+                .allowsHitTesting(false)
+                .animation(.easeInOut(duration: 0.7), value: heroGlow)
+        }
+    }
+
+    private var heroGlow: Color {
+        guard model.portfolio?.account != nil else { return Color.clear }
+        return pnlColor.opacity(model.settings.privacyMode ? 0.04 : 0.10)
+    }
+
+    private var header: some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(statusColor)
+                .frame(width: 6, height: 6)
+                .shadow(color: statusColor.opacity(0.8), radius: 4)
+            Text("币安合约")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(Theme.text)
+            Text(model.settings.testnet ? "模拟" : "实盘")
+                .font(.system(size: 8.5, weight: .bold))
+                .foregroundColor(model.settings.testnet ? Theme.amber : Theme.green)
+                .padding(.horizontal, 5)
+                .padding(.vertical, 1.5)
+                .background(
+                    Capsule().fill((model.settings.testnet ? Theme.amber : Theme.green).opacity(0.13))
+                )
+            Spacer(minLength: 6)
+            IconButton(symbol: model.settings.privacyMode ? "eye.slash" : "eye",
+                       help: model.settings.privacyMode ? "显示金额" : "隐藏金额",
+                       active: model.settings.privacyMode) {
+                model.togglePrivacy()
+            }
+            IconButton(symbol: model.settings.alwaysOnTop ? "pin.fill" : "pin",
+                       help: model.settings.alwaysOnTop ? "取消置顶" : "始终置顶",
+                       active: model.settings.alwaysOnTop) {
+                model.settings.alwaysOnTop.toggle()
+            }
+            IconButton(symbol: "arrow.clockwise", help: "立即刷新") {
+                Task { await model.refresh() }
+            }
+            IconButton(symbol: "gearshape", help: "设置") {
+                actions.openSettings()
+            }
+            IconButton(symbol: "chevron.down", help: "收起为小窗") {
+                model.toggleCompact()
+            }
+            IconButton(symbol: "xmark", help: "隐藏悬浮窗（仍在菜单栏运行）") {
+                actions.hide()
+            }
+        }
+        .frame(height: 22)
+    }
+
+    private var hero: some View {
+        HStack(alignment: .bottom, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("总权益")
+                    .font(.system(size: 10))
+                    .foregroundColor(Theme.sub)
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    if model.settings.privacyMode {
+                        Text("••••")
+                            .font(.system(size: 23, weight: .semibold).monospacedDigit())
+                            .foregroundColor(Theme.text)
+                    } else if let account = model.portfolio?.account {
+                        AnimatedMoneyText(value: account.equity)
+                            .font(.system(size: 24, weight: .semibold).monospacedDigit())
+                            .foregroundColor(Theme.text)
+                            .minimumScaleFactor(0.75)
+                            .animation(.easeOut(duration: 0.6), value: account.equity)
+                        Text("USDT")
+                            .font(.system(size: 9.5, weight: .medium))
+                            .foregroundColor(Theme.dim)
+                    } else {
+                        Text("——")
+                            .font(.system(size: 24, weight: .semibold))
+                            .foregroundColor(Theme.dim)
+                    }
+                }
+            }
+            Spacer(minLength: 8)
+            VStack(alignment: .trailing, spacing: 4) {
+                Text("浮动盈亏")
+                    .font(.system(size: 10))
+                    .foregroundColor(Theme.sub)
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    if model.settings.privacyMode {
+                        Text("••••")
+                            .font(.system(size: 17, weight: .semibold).monospacedDigit())
+                            .foregroundColor(pnlColor)
+                    } else if let account = model.portfolio?.account {
+                        AnimatedMoneyText(value: account.unrealizedPnL, signed: true)
+                            .font(.system(size: 17, weight: .semibold).monospacedDigit())
+                            .foregroundColor(pnlColor)
+                            .minimumScaleFactor(0.8)
+                            .animation(.easeOut(duration: 0.55), value: account.unrealizedPnL)
+                        AnimatedPercentText(value: account.pnlPct)
+                            .font(.system(size: 9, weight: .semibold).monospacedDigit())
+                            .foregroundColor(pnlColor)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1.5)
+                            .background(Capsule().fill(pnlColor.opacity(0.13)))
+                            .animation(.easeOut(duration: 0.55), value: account.pnlPct)
+                    } else {
+                        Text("——")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundColor(Theme.dim)
+                    }
+                }
+            }
+        }
+        .frame(height: 48)
+        .animation(.easeInOut(duration: 0.3), value: pnlColor)
+    }
+
+    private var statsRow: some View {
+        HStack(spacing: 0) {
+            let account = model.portfolio?.account
+            StatItem(label: "可用", value: account?.availableBalance, style: .money,
+                     privacy: model.settings.privacyMode)
+            StatDivider()
+            StatItem(label: "占用", value: account?.initialMargin, style: .money,
+                     privacy: model.settings.privacyMode)
+            StatDivider()
+            StatItem(label: "风险率", value: account.map { $0.marginRatio }, style: .percent,
+                     color: riskColor, privacy: model.settings.privacyMode)
+            Spacer(minLength: 6)
+            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                Text(updateAgeText)
+                    .font(.system(size: 9.5).monospacedDigit())
+                    .foregroundColor(Theme.dim)
+            }
+        }
+        .frame(height: 16)
+        .help("可用 + 占用 ≈ 权益；占用包含持仓与挂单保证金。风险率 = 维持保证金 ÷ 权益。")
+        .animation(.easeInOut(duration: 0.3), value: riskColor)
+    }
+
+    private var positionsSection: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                Text("持仓")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundColor(Theme.sub)
+                Text("\(positions.count)")
+                    .font(.system(size: 9, weight: .semibold).monospacedDigit())
+                    .foregroundColor(Theme.sub)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 1)
+                    .background(Capsule().fill(Color.white.opacity(0.07)))
+                Spacer()
+                if let portfolio = model.portfolio, !positions.isEmpty {
+                    Text(model.settings.privacyMode ? "名义 ••••" : "名义 \(Fmt.compactMoney(portfolio.totalPositionNotional))")
+                        .font(.system(size: 9.5).monospacedDigit())
+                        .foregroundColor(Theme.dim)
+                }
+            }
+            .frame(height: 16)
+            .padding(.bottom, 4)
+            .help("浮盈单位为 USDT；收益率 ROE = 浮盈 ÷ 该仓位开仓保证金。强平价与标记价来自币安。")
+
+            listBody
+        }
+    }
+
+    private var listBody: some View {
+        Group {
+            if positions.isEmpty {
+                emptyState
+            } else {
+                ScrollView(.vertical, showsIndicators: positions.count > WidgetMetrics.maxRows) {
+                    VStack(spacing: 0) {
+                        ForEach(Array(positions.enumerated()), id: \.element.id) { index, position in
+                            PositionRow(position: position,
+                                        privacy: model.settings.privacyMode,
+                                        isTestnet: model.settings.testnet,
+                                        hovered: hoveredPositionID == position.id,
+                                        onHover: { inside in
+                                            if inside {
+                                                hoveredPositionID = position.id
+                                            } else if hoveredPositionID == position.id {
+                                                hoveredPositionID = nil
+                                            }
+                                        })
+                            if index < positions.count - 1 {
+                                Rectangle()
+                                    .fill(Color.white.opacity(0.05))
+                                    .frame(height: 0.5)
+                                    .padding(.horizontal, 10)
+                            }
+                        }
+                    }
+                }
+                .frame(height: CGFloat(min(positions.count, WidgetMetrics.maxRows)) * WidgetMetrics.rowHeight)
+            }
+        }
+        .frame(height: positions.isEmpty ? WidgetMetrics.emptyHeight : CGFloat(min(positions.count, WidgetMetrics.maxRows)) * WidgetMetrics.rowHeight)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color.white.opacity(0.025))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.045), lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    private var emptyState: some View {
+        HStack(spacing: 10) {
+            if model.status == .connecting && model.portfolio == nil {
+                ProgressView()
+                    .controlSize(.small)
+                    .scaleEffect(0.8)
+                Text("正在连接币安…")
+                    .font(.system(size: 11))
+                    .foregroundColor(Theme.sub)
+            } else if model.status == .failed {
+                Image(systemName: "wifi.exclamationmark")
+                    .font(.system(size: 15))
+                    .foregroundColor(Theme.dim)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("暂时无法获取数据")
+                        .font(.system(size: 11))
+                        .foregroundColor(Theme.sub)
+                    Text("请检查网络、代理或 API 密钥")
+                        .font(.system(size: 9.5))
+                        .foregroundColor(Theme.dim)
+                }
+            } else {
+                Image(systemName: "tray")
+                    .font(.system(size: 15))
+                    .foregroundColor(Theme.dim)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("当前没有持仓")
+                        .font(.system(size: 11))
+                        .foregroundColor(Theme.sub)
+                    Text("开仓后会自动显示在这里")
+                        .font(.system(size: 9.5))
+                        .foregroundColor(Theme.dim)
+                }
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 14)
+        .frame(height: WidgetMetrics.emptyHeight)
+    }
+
+    private var footer: some View {
+        HStack(spacing: 5) {
+            Image(systemName: "lock.fill")
+                .font(.system(size: 7.5))
+                .foregroundColor(Theme.dim)
+            Text("只读模式")
+                .font(.system(size: 9))
+                .foregroundColor(Theme.dim)
+            Circle().fill(Theme.dim.opacity(0.5)).frame(width: 2, height: 2)
+            Text("每 \(Int(model.settings.refreshInterval)) 秒刷新")
+                .font(.system(size: 9))
+                .foregroundColor(Theme.dim)
+            Spacer()
+            if let portfolio = model.portfolio {
+                Text("\(portfolio.latencyMS) ms")
+                    .font(.system(size: 9).monospacedDigit())
+                    .foregroundColor(Theme.dim)
+            }
+        }
+        .frame(height: 22)
+    }
+
+    private var pnlColor: Color {
+        guard let account = model.portfolio?.account else { return Theme.dim }
+        return account.unrealizedPnL >= 0 ? Theme.green : Theme.red
+    }
+
+    private var riskColor: Color {
+        guard let account = model.portfolio?.account else { return Theme.text }
+        if account.marginRatio >= 60 { return Theme.red }
+        if account.marginRatio >= 30 { return Theme.amber }
+        return Theme.text
+    }
+
+    private var updateAgeText: String {
+        guard let date = model.lastUpdated else {
+            return model.status == .connecting ? "连接中…" : ""
+        }
+        return Fmt.age(Date().timeIntervalSince(date))
+    }
+
+}
+
+// MARK: - Compact
+
+struct CompactWidgetView: View {
+    @ObservedObject var model: AppModel
+    let actions: WidgetActions
+
+    private var account: AccountSnapshot? { model.portfolio?.account }
+    private var pnlColor: Color {
+        guard let account else { return Theme.dim }
+        return account.unrealizedPnL >= 0 ? Theme.green : Theme.red
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Circle()
+                .fill(statusColor)
+                .frame(width: 6, height: 6)
+                .shadow(color: statusColor.opacity(0.8), radius: 4)
+
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    Text("浮盈")
+                        .font(.system(size: 9))
+                        .foregroundColor(Theme.sub)
+                    if model.settings.privacyMode {
+                        Text("••••")
+                            .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                            .foregroundColor(pnlColor)
+                    } else if let account {
+                        AnimatedMoneyText(value: account.unrealizedPnL, signed: true)
+                            .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                            .foregroundColor(pnlColor)
+                            .animation(.easeOut(duration: 0.5), value: account.unrealizedPnL)
+                        AnimatedPercentText(value: account.pnlPct)
+                            .font(.system(size: 8.5, weight: .medium).monospacedDigit())
+                            .foregroundColor(pnlColor)
+                            .animation(.easeOut(duration: 0.5), value: account.pnlPct)
+                    } else {
+                        Text("——")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(Theme.dim)
+                    }
+                }
+                Text(subtitle)
+                    .font(.system(size: 8.5).monospacedDigit())
+                    .foregroundColor(Theme.dim)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 2)
+            if !model.settings.privacyMode, model.history.count > 1 {
+                MiniSparkline(history: model.history, privacy: model.settings.privacyMode)
+                    .transition(.opacity)
+            }
+            IconButton(symbol: "chevron.up", help: "展开悬浮窗") {
+                model.toggleCompact()
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(width: WidgetMetrics.compactWidth, height: WidgetMetrics.compactHeight)
+        .animation(.easeInOut(duration: 0.25), value: pnlColor)
+        .contextMenu {
+            Button("立即刷新") { Task { await model.refresh() } }
+            Button("展开悬浮窗") { model.toggleCompact() }
+            Button("设置…") { actions.openSettings() }
+            Button("隐藏悬浮窗") { actions.hide() }
+            Divider()
+            Button("退出") { model.quit() }
+        }
+    }
+
+    private var statusColor: Color {
+        switch model.status {
+        case .live: return Theme.green
+        case .connecting: return Theme.amber
+        case .failed, .degraded: return Theme.red
+        case .idle: return Theme.dim
+        }
+    }
+
+    private var subtitle: String {
+        if model.status == .failed, model.portfolio == nil {
+            return model.lastError ?? "连接失败"
+        }
+        guard let account else { return "正在连接币安…" }
+        let count = model.portfolio?.positions.count ?? 0
+        let equity = model.settings.privacyMode ? "••••" : Fmt.money(account.equity)
+        return "权益 \(equity) · \(count) 个持仓"
+    }
+}
+
+// MARK: - Components
+
+struct PositionRow: View {
+    let position: Position
+    let privacy: Bool
+    let isTestnet: Bool
+    let hovered: Bool
+    let onHover: (Bool) -> Void
+
+    var body: some View {
+        VStack(spacing: 2) {
+            HStack(spacing: 5) {
+                Text(position.displaySymbol)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundColor(Theme.text)
+                    .lineLimit(1)
+                Text(position.side.label)
+                    .font(.system(size: 8.5, weight: .bold))
+                    .foregroundColor(position.side.color)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 1)
+                    .background(RoundedRectangle(cornerRadius: 3).fill(position.side.color.opacity(0.14)))
+                if position.isolated {
+                    Text("逐仓")
+                        .font(.system(size: 8))
+                        .foregroundColor(Theme.dim)
+                }
+                Text("\(position.leverage)x")
+                    .font(.system(size: 9).monospacedDigit())
+                    .foregroundColor(Theme.dim)
+                Spacer(minLength: 4)
+                if privacy {
+                    Text("••••")
+                        .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
+                        .foregroundColor(position.pnlColor)
+                        .frame(width: 76, alignment: .trailing)
+                } else {
+                    AnimatedMoneyText(value: position.unrealizedPnL, signed: true)
+                        .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
+                        .foregroundColor(position.pnlColor)
+                        .minimumScaleFactor(0.8)
+                        .frame(width: 76, alignment: .trailing)
+                        .animation(.easeOut(duration: 0.5), value: position.unrealizedPnL)
+                }
+                if privacy {
+                    Text("••")
+                        .font(.system(size: 9, weight: .medium).monospacedDigit())
+                        .foregroundColor(position.pnlColor.opacity(0.9))
+                        .frame(width: 52, alignment: .trailing)
+                } else {
+                    AnimatedROEText(value: position.roe)
+                        .font(.system(size: 9, weight: .medium).monospacedDigit())
+                        .foregroundColor(position.pnlColor.opacity(0.9))
+                        .minimumScaleFactor(0.75)
+                        .frame(width: 52, alignment: .trailing)
+                        .animation(.easeOut(duration: 0.5), value: position.roe)
+                }
+            }
+            HStack(spacing: 4) {
+                Text(privacy
+                     ? "•••• @ •••• → ••••"
+                     : "\(Fmt.qty(position.quantity)) @ \(Fmt.price(position.entryPrice)) → \(Fmt.price(position.markPrice))")
+                    .font(.system(size: 9.5, design: .monospaced))
+                    .foregroundColor(Theme.sub)
+                    .lineLimit(1)
+                Spacer(minLength: 6)
+                if position.liquidationPrice > 0, position.liquidationPrice < 1e12 {
+                    Text(privacy ? "强平 ••••" : "强平 \(Fmt.price(position.liquidationPrice))")
+                        .font(.system(size: 9, design: .monospaced))
+                        .foregroundColor(privacy ? Theme.dim : liqColor)
+                        .minimumScaleFactor(0.8)
+                        .lineLimit(1)
+                }
+            }
+        }
+        .padding(.horizontal, 10)
+        .frame(height: WidgetMetrics.rowHeight)
+        .background(hovered ? Color.white.opacity(0.045) : Color.clear)
+        .animation(.easeOut(duration: 0.12), value: hovered)
+        .contentShape(Rectangle())
+        .onHover { onHover($0) }
+        .onTapGesture {
+            guard !isTestnet else { return }
+            if let url = URL(string: "https://www.binance.com/zh-CN/futures/\(position.symbol)") {
+                NSWorkspace.shared.open(url)
+            }
+        }
+        .help(isTestnet ? position.symbol : "在浏览器中打开 \(position.symbol) 合约")
+    }
+
+    private var liqColor: Color {
+        if let distance = position.liquidationDistancePct, distance < 15 { return Theme.red }
+        if let distance = position.liquidationDistancePct, distance < 35 { return Theme.amber }
+        return Theme.dim
+    }
+}
+
+struct IconButton: View {
+    let symbol: String
+    let help: String
+    var active: Bool = false
+    let action: () -> Void
+    @State private var hovered = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundColor(active ? Theme.green : (hovered ? Theme.text : Theme.sub))
+                .frame(width: 22, height: 22)
+                .background(
+                    Circle().fill(Color.white.opacity(hovered ? 0.09 : 0.001))
+                )
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .animation(.easeOut(duration: 0.12), value: hovered)
+        .animation(.easeInOut(duration: 0.16), value: active)
+        .onHover { hovered = $0 }
+        .help(help)
+    }
+}
+
+struct StatItem: View {
+    enum Style {
+        case money
+        case percent
+    }
+
+    let label: String
+    let value: Double?
+    let style: Style
+    var color: Color = Theme.text
+    let privacy: Bool
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(label)
+                .font(.system(size: 9.5))
+                .foregroundColor(Theme.dim)
+            if privacy {
+                Text("••••")
+                    .font(.system(size: 10, weight: .medium).monospacedDigit())
+                    .foregroundColor(color)
+            } else if let value {
+                switch style {
+                case .money:
+                    AnimatedMoneyText(value: value)
+                        .font(.system(size: 10, weight: .medium).monospacedDigit())
+                        .foregroundColor(color)
+                        .animation(.easeOut(duration: 0.55), value: value)
+                case .percent:
+                    AnimatedPercentText(value: value, signed: false)
+                        .font(.system(size: 10, weight: .medium).monospacedDigit())
+                        .foregroundColor(color)
+                        .animation(.easeOut(duration: 0.55), value: value)
+                }
+            } else {
+                Text("——")
+                    .font(.system(size: 10, weight: .medium).monospacedDigit())
+                    .foregroundColor(Theme.dim)
+            }
+        }
+    }
+}
+
+struct StatDivider: View {
+    var body: some View {
+        Rectangle()
+            .fill(Color.white.opacity(0.07))
+            .frame(width: 0.5, height: 9)
+            .padding(.horizontal, 8)
+    }
+}
+
+struct ErrorBanner: View {
+    let text: String
+    let retry: () -> Void
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 9))
+                .foregroundColor(Theme.red)
+            Text(text)
+                .font(.system(size: 9.5))
+                .foregroundColor(Color(hex: 0xF3B8BF))
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            Button(action: retry) {
+                Text("重试")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundColor(Theme.text)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.09)))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 9)
+        .frame(height: 36)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Theme.red.opacity(0.10))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(Theme.red.opacity(0.18), lineWidth: 1)
+        )
+    }
+}
+
+struct WidgetBackground: View {
+    var body: some View {
+        ZStack {
+            VisualEffectView(material: .hudWindow, blendingMode: .behindWindow)
+            LinearGradient(colors: [Color(hex: 0x151C26).opacity(0.985), Color(hex: 0x080B0F).opacity(0.995)],
+                           startPoint: .top, endPoint: .bottom)
+            LinearGradient(colors: [Color.white.opacity(0.05), Color.clear],
+                           startPoint: .top, endPoint: .center)
+        }
+    }
+}
+
+struct VisualEffectView: NSViewRepresentable {
+    var material: NSVisualEffectView.Material = .hudWindow
+    var blendingMode: NSVisualEffectView.BlendingMode = .behindWindow
+
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = material
+        view.blendingMode = blendingMode
+        view.state = .active
+        view.isEmphasized = false
+        return view
+    }
+
+    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {
+        nsView.material = material
+        nsView.blendingMode = blendingMode
+        nsView.state = .active
+    }
+}
+
+struct WindowDragStrip: NSViewRepresentable {
+    final class DragView: NSView {
+        override func mouseDown(with event: NSEvent) {
+            window?.performDrag(with: event)
+        }
+        override func resetCursorRects() {
+            addCursorRect(bounds, cursor: .openHand)
+        }
+    }
+
+    func makeNSView(context: Context) -> NSView { DragView() }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+}

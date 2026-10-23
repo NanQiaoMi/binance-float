@@ -1,0 +1,640 @@
+import SwiftUI
+
+enum ChartRange: String, CaseIterable, Identifiable {
+    case hour1 = "1h"
+    case hour6 = "6h"
+    case hour24 = "24h"
+    case day7 = "7d"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .hour1: return "1H"
+        case .hour6: return "6H"
+        case .hour24: return "24H"
+        case .day7: return "7D"
+        }
+    }
+
+    var helpText: String {
+        switch self {
+        case .hour1: return "1 小时"
+        case .hour6: return "6 小时"
+        case .hour24: return "24 小时"
+        case .day7: return "7 天"
+        }
+    }
+
+    var seconds: TimeInterval {
+        switch self {
+        case .hour1: return 3600
+        case .hour6: return 6 * 3600
+        case .hour24: return 86400
+        case .day7: return 7 * 86400
+        }
+    }
+}
+
+enum ChartMetric: String, CaseIterable, Identifiable {
+    case equity = "equity"
+    case pnl = "pnl"
+
+    var id: String { rawValue }
+    var label: String { self == .equity ? "权益" : "浮盈" }
+}
+
+struct ChartSample {
+    let t: TimeInterval
+    let e: Double
+    let p: Double
+
+    var date: Date { Date(timeIntervalSince1970: t) }
+    func value(_ metric: ChartMetric) -> Double { metric == .equity ? e : p }
+}
+
+struct ChartData {
+    let metric: ChartMetric
+    let range: ChartRange
+    let samples: [ChartSample]
+    let series: ChartSeries
+    let yMin: Double
+    let yMax: Double
+    let baseline: Double
+    let delta: Double
+    let deltaPct: Double
+    let start: Date
+    let end: Date
+    let sourceCount: Int
+
+    var lastValue: Double { samples.last?.value(metric) ?? 0 }
+    var span: TimeInterval { max(0, end.timeIntervalSince(start)) }
+    var isUp: Bool { metric == .equity ? delta >= 0 : lastValue >= 0 }
+
+    static func build(history: [HistoryPoint], range: ChartRange, metric: ChartMetric,
+                      now: Date = Date()) -> ChartData? {
+        let nowT = now.timeIntervalSince1970
+        let cutoff = nowT - range.seconds
+        let filtered = history
+            .filter { $0.t >= cutoff && $0.t <= nowT + 30 }
+            .sorted { $0.t < $1.t }
+        guard filtered.count >= 2, let first = filtered.first, let last = filtered.last,
+              last.t - first.t > 0.5 else { return nil }
+
+        let count = ChartSeries.pointCount
+        var samples: [ChartSample] = []
+        samples.reserveCapacity(count)
+        var j = 0
+        let start = first.t
+        let end = last.t
+        for i in 0..<count {
+            let target = start + (end - start) * Double(i) / Double(count - 1)
+            while j + 1 < filtered.count && filtered[j + 1].t <= target { j += 1 }
+            if target <= first.t {
+                samples.append(ChartSample(t: target, e: first.e, p: first.p))
+            } else if j + 1 >= filtered.count {
+                samples.append(ChartSample(t: target, e: last.e, p: last.p))
+            } else {
+                let a = filtered[j]
+                let b = filtered[j + 1]
+                let f = b.t > a.t ? max(0, min(1, (target - a.t) / (b.t - a.t))) : 0
+                samples.append(ChartSample(t: target,
+                                           e: a.e + (b.e - a.e) * f,
+                                           p: a.p + (b.p - a.p) * f))
+            }
+        }
+
+        let values = samples.map { $0.value(metric) }
+        guard let minV = values.min(), let maxV = values.max() else { return nil }
+        var lo = minV
+        var hi = maxV
+        if metric == .pnl {
+            lo = min(lo, 0)
+            hi = max(hi, 0)
+        }
+        let center = (hi + lo) / 2
+        var span = hi - lo
+        let minimumSpan = max(abs(center) * 0.0015, 0.02)
+        if span < minimumSpan {
+            span = minimumSpan
+            lo = center - span / 2
+            hi = center + span / 2
+        }
+        let padding = span * 0.12
+        lo -= padding
+        hi += padding
+        let domain = hi - lo
+        guard domain > 0 else { return nil }
+
+        let normalized = values.map { min(1, max(0, ($0 - lo) / domain)) }
+        let baseline = metric == .equity ? values[0] : 0
+        let delta = values[values.count - 1] - values[0]
+        let deltaPct = metric == .equity && values[0] != 0 ? delta / values[0] * 100 : 0
+
+        return ChartData(metric: metric, range: range, samples: samples,
+                         series: ChartSeries(values: normalized),
+                         yMin: lo, yMax: hi, baseline: baseline,
+                         delta: delta, deltaPct: deltaPct,
+                         start: Date(timeIntervalSince1970: start),
+                         end: Date(timeIntervalSince1970: end),
+                         sourceCount: filtered.count)
+    }
+}
+
+// MARK: - Animatable series
+
+/// Fixed-length normalized series so SwiftUI can interpolate the curve when a
+/// new history point arrives or the range/metric is switched.
+struct ChartSeries: VectorArithmetic, Equatable {
+    static let pointCount = 96
+    var values: [Double]
+
+    static var zero: ChartSeries {
+        ChartSeries(values: Array(repeating: 0, count: pointCount))
+    }
+
+    static func + (lhs: ChartSeries, rhs: ChartSeries) -> ChartSeries {
+        var result = lhs.values
+        let n = min(result.count, rhs.values.count)
+        for i in 0..<n { result[i] += rhs.values[i] }
+        return ChartSeries(values: result)
+    }
+
+    static func - (lhs: ChartSeries, rhs: ChartSeries) -> ChartSeries {
+        var result = lhs.values
+        let n = min(result.count, rhs.values.count)
+        for i in 0..<n { result[i] -= rhs.values[i] }
+        return ChartSeries(values: result)
+    }
+
+    mutating func scale(by rhs: Double) {
+        for i in values.indices { values[i] *= rhs }
+    }
+
+    var magnitudeSquared: Double {
+        values.reduce(0) { $0 + $1 * $1 }
+    }
+}
+
+// MARK: - Geometry
+
+enum ChartGeometry {
+    static func points(_ values: [Double], in rect: CGRect) -> [CGPoint] {
+        guard values.count > 1 else { return [] }
+        let insetX: CGFloat = 2
+        let insetY: CGFloat = 4
+        let width = max(1, rect.width - insetX * 2)
+        let height = max(1, rect.height - insetY * 2)
+        return values.enumerated().map { index, value in
+            let x = rect.minX + insetX + width * CGFloat(index) / CGFloat(values.count - 1)
+            let y = rect.maxY - insetY - height * CGFloat(min(1, max(0, value)))
+            return CGPoint(x: x, y: y)
+        }
+    }
+
+    static func linePath(_ values: [Double], in rect: CGRect) -> Path {
+        let pts = points(values, in: rect)
+        var path = Path()
+        guard let first = pts.first else { return path }
+        path.move(to: first)
+        if pts.count == 2 {
+            path.addLine(to: pts[1])
+            return path
+        }
+        guard pts.count > 2 else { return path }
+        for i in 0..<(pts.count - 1) {
+            let p0 = pts[max(0, i - 1)]
+            let p1 = pts[i]
+            let p2 = pts[i + 1]
+            let p3 = pts[min(pts.count - 1, i + 2)]
+            let c1 = CGPoint(x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6)
+            let c2 = CGPoint(x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6)
+            path.addCurve(to: p2, control1: c1, control2: c2)
+        }
+        return path
+    }
+}
+
+struct ChartLineShape: Shape {
+    var series: ChartSeries
+
+    var animatableData: ChartSeries {
+        get { series }
+        set { series = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        ChartGeometry.linePath(series.values, in: rect)
+    }
+}
+
+struct ChartAreaShape: Shape {
+    var series: ChartSeries
+
+    var animatableData: ChartSeries {
+        get { series }
+        set { series = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let pts = ChartGeometry.points(series.values, in: rect)
+        var path = ChartGeometry.linePath(series.values, in: rect)
+        guard let first = pts.first, let last = pts.last else { return path }
+        path.addLine(to: CGPoint(x: last.x, y: rect.maxY))
+        path.addLine(to: CGPoint(x: first.x, y: rect.maxY))
+        path.closeSubpath()
+        return path
+    }
+}
+
+// MARK: - Formatting
+
+enum ChartFormat {
+    private static let axisTime: DateFormatter = formatter("HH:mm")
+    private static let axisDay: DateFormatter = formatter("MM/dd")
+    private static let hoverTime: DateFormatter = formatter("HH:mm:ss")
+    private static let hoverDateTime: DateFormatter = formatter("MM/dd HH:mm")
+
+    static func axis(_ date: Date, range: ChartRange) -> String {
+        (range == .day7 ? axisDay : axisTime).string(from: date)
+    }
+
+    static func hover(_ date: Date, range: ChartRange) -> String {
+        (range == .day7 ? hoverDateTime : hoverTime).string(from: date)
+    }
+
+    static func value(_ value: Double, metric: ChartMetric) -> String {
+        Fmt.money(value, decimals: abs(value) >= 100 ? 2 : 3, signed: metric == .pnl)
+    }
+
+    private static func formatter(_ format: String) -> DateFormatter {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "zh_CN")
+        f.dateFormat = format
+        return f
+    }
+}
+
+// MARK: - Card
+
+struct EquityChartCard: View {
+    @ObservedObject var model: AppModel
+
+    @AppStorage("ChartRangeV1") private var rangeRaw = ChartRange.hour1.rawValue
+    @AppStorage("ChartMetricV1") private var metricRaw = ChartMetric.equity.rawValue
+    @State private var hoverX: CGFloat?
+
+    private var range: ChartRange { ChartRange(rawValue: rangeRaw) ?? .hour1 }
+    private var metric: ChartMetric { ChartMetric(rawValue: metricRaw) ?? .equity }
+    private var privacy: Bool { model.settings.privacyMode }
+
+    var body: some View {
+        let data = ChartData.build(history: model.history, range: range, metric: metric)
+        VStack(spacing: 0) {
+            header(data)
+            plot(data)
+                .frame(height: 100)
+                .padding(.top, 6)
+            footer(data)
+                .frame(height: 10)
+                .padding(.top, 4)
+        }
+        .padding(10)
+        .frame(height: WidgetMetrics.chartHeight)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color.white.opacity(0.025))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.05), lineWidth: 1)
+        )
+        .animation(.easeInOut(duration: 0.55), value: data?.series)
+        .onChange(of: privacy) { _ in hoverX = nil }
+    }
+
+    // MARK: Header
+
+    private func header(_ data: ChartData?) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "chart.xyaxis.line")
+                .font(.system(size: 9, weight: .medium))
+                .foregroundColor(Theme.dim)
+
+            HStack(spacing: 2) {
+                ForEach(ChartMetric.allCases) { item in
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.24)) {
+                            metricRaw = item.rawValue
+                            hoverX = nil
+                        }
+                    } label: {
+                        Text(item.label)
+                            .font(.system(size: 8.5, weight: .semibold))
+                            .foregroundColor(metric == item ? Theme.text : Theme.dim)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2.5)
+                            .background(
+                                Capsule().fill(metric == item ? Color.white.opacity(0.08) : Color.clear)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            HStack(spacing: 2) {
+                ForEach(ChartRange.allCases) { item in
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.22)) {
+                            rangeRaw = item.rawValue
+                            hoverX = nil
+                        }
+                    } label: {
+                        Text(item.title)
+                            .font(.system(size: 8.5, weight: .semibold))
+                            .foregroundColor(range == item ? Theme.green : Theme.dim)
+                            .padding(.horizontal, 4.5)
+                            .padding(.vertical, 2.5)
+                            .background(
+                                Capsule().fill(range == item ? Theme.green.opacity(0.13) : Color.clear)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .help("最近 \(item.helpText)")
+                }
+            }
+
+            Spacer(minLength: 3)
+            deltaView(data)
+        }
+        .frame(height: 18)
+    }
+
+    @ViewBuilder
+    private func deltaView(_ data: ChartData?) -> some View {
+        if privacy {
+            HStack(spacing: 4) {
+                Image(systemName: "lock.fill").font(.system(size: 7.5))
+                Text("已隐藏").font(.system(size: 8.5))
+            }
+            .foregroundColor(Theme.dim)
+        } else if let data {
+            let color = data.isUp ? Theme.green : Theme.red
+            HStack(spacing: 3) {
+                Text(metric == .equity ? "区间" : "当前")
+                    .font(.system(size: 8))
+                    .foregroundColor(Theme.dim)
+                if metric == .equity {
+                    AnimatedMoneyText(value: data.delta, signed: true)
+                        .font(.system(size: 9.5, weight: .semibold).monospacedDigit())
+                        .foregroundColor(color)
+                        .animation(.easeOut(duration: 0.5), value: data.delta)
+                    AnimatedPercentText(value: data.deltaPct)
+                        .font(.system(size: 8).monospacedDigit())
+                        .foregroundColor(color.opacity(0.85))
+                        .animation(.easeOut(duration: 0.5), value: data.deltaPct)
+                } else {
+                    AnimatedMoneyText(value: data.lastValue, signed: true)
+                        .font(.system(size: 9.5, weight: .semibold).monospacedDigit())
+                        .foregroundColor(color)
+                        .animation(.easeOut(duration: 0.5), value: data.lastValue)
+                }
+            }
+        } else {
+            Text("记录中…")
+                .font(.system(size: 8.5))
+                .foregroundColor(Theme.dim)
+        }
+    }
+
+    // MARK: Plot
+
+    private func plot(_ data: ChartData?) -> some View {
+        GeometryReader { geo in
+            let size = geo.size
+            ZStack {
+                grid(size)
+                if let data {
+                    chartContent(data, size: size)
+                } else {
+                    emptyPlot
+                }
+            }
+            .blur(radius: privacy ? 5 : 0)
+            .overlay {
+                if privacy {
+                    privacyOverlay
+                }
+            }
+            .contentShape(Rectangle())
+            .onContinuousHover(coordinateSpace: .local) { phase in
+                guard !privacy, data != nil else { return }
+                switch phase {
+                case .active(let location):
+                    hoverX = min(max(location.x, 0), size.width)
+                case .ended:
+                    hoverX = nil
+                }
+            }
+            .clipped()
+        }
+        .frame(height: 100)
+    }
+
+    private func chartContent(_ data: ChartData, size: CGSize) -> some View {
+        let color = data.isUp ? Theme.green : Theme.red
+        let last = data.samples.last
+        let endX = max(2, size.width - 2)
+        let endY = last.map { yPosition($0.value(metric), data: data, height: size.height) } ?? size.height / 2
+        let baselineY = yPosition(data.baseline, data: data, height: size.height)
+
+        return ZStack(alignment: .topLeading) {
+            Path { path in
+                path.move(to: CGPoint(x: 2, y: baselineY))
+                path.addLine(to: CGPoint(x: size.width - 2, y: baselineY))
+            }
+            .stroke(color.opacity(0.20), style: StrokeStyle(lineWidth: 0.7, dash: [3, 3]))
+
+            ChartAreaShape(series: data.series)
+                .fill(LinearGradient(colors: [color.opacity(0.28), color.opacity(0.01)],
+                                     startPoint: .top, endPoint: .bottom))
+
+            ChartLineShape(series: data.series)
+                .stroke(color.opacity(0.32), style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                .blur(radius: 5)
+
+            ChartLineShape(series: data.series)
+                .stroke(color, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+
+            Circle()
+                .fill(color)
+                .frame(width: 6, height: 6)
+                .overlay(Circle().stroke(Color.white.opacity(0.8), lineWidth: 1))
+                .shadow(color: color.opacity(0.8), radius: 5)
+                .position(x: endX, y: endY)
+
+            if let hoverX {
+                hoverOverlay(data: data, size: size, color: color, x: hoverX)
+            }
+        }
+        .animation(.easeInOut(duration: 0.55), value: data.series)
+        .animation(.easeInOut(duration: 0.5), value: hoverX)
+    }
+
+    private func hoverOverlay(data: ChartData, size: CGSize, color: Color, x: CGFloat) -> some View {
+        let index = nearestIndex(x: x, data: data, width: size.width)
+        let sample = data.samples[index]
+        let px = xPosition(index: index, width: size.width)
+        let py = yPosition(sample.value(metric), data: data, height: size.height)
+        let tooltipX = min(max(px, 58), size.width - 58)
+
+        return ZStack(alignment: .topLeading) {
+            Path { path in
+                path.move(to: CGPoint(x: px, y: 0))
+                path.addLine(to: CGPoint(x: px, y: size.height))
+            }
+            .stroke(Color.white.opacity(0.16), style: StrokeStyle(lineWidth: 0.7, dash: [3, 3]))
+
+            Circle()
+                .fill(color)
+                .frame(width: 5, height: 5)
+                .overlay(Circle().stroke(Color.white, lineWidth: 0.8))
+                .position(x: px, y: py)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(ChartFormat.hover(sample.date, range: range))
+                    .font(.system(size: 7.5))
+                    .foregroundColor(Theme.sub)
+                Text("\(metric.label) \(ChartFormat.value(sample.value(metric), metric: metric))")
+                    .font(.system(size: 9, weight: .semibold).monospacedDigit())
+                    .foregroundColor(color)
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 4)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(Color(hex: 0x0B0E11).opacity(0.95))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.8)
+            )
+            .position(x: tooltipX, y: 28)
+        }
+        .allowsHitTesting(false)
+        .transition(.opacity)
+    }
+
+    private func grid(_ size: CGSize) -> some View {
+        Path { path in
+            for fraction in [0.25, 0.5, 0.75] {
+                let y = size.height * fraction
+                path.move(to: CGPoint(x: 0, y: y))
+                path.addLine(to: CGPoint(x: size.width, y: y))
+            }
+        }
+        .stroke(Color.white.opacity(0.045), lineWidth: 0.6)
+    }
+
+    private var emptyPlot: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 5) {
+                Circle().fill(Theme.green.opacity(0.5)).frame(width: 4, height: 4)
+                Text("正在积累曲线数据…")
+                    .font(.system(size: 9))
+                    .foregroundColor(Theme.sub)
+            }
+            Text("每 10 秒记录一次")
+                .font(.system(size: 7.5))
+                .foregroundColor(Theme.dim)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay {
+            Path { path in
+                path.move(to: CGPoint(x: 20, y: 50))
+                path.addLine(to: CGPoint(x: 360, y: 50))
+            }
+            .stroke(Color.white.opacity(0.04), style: StrokeStyle(lineWidth: 0.7, dash: [3, 4]))
+        }
+    }
+
+    private var privacyOverlay: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color(hex: 0x0B0E11).opacity(0.52))
+            HStack(spacing: 5) {
+                Image(systemName: "lock.fill").font(.system(size: 8.5))
+                Text("隐私模式").font(.system(size: 9, weight: .medium))
+            }
+            .foregroundColor(Theme.sub)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(Capsule().fill(Color.white.opacity(0.06)))
+        }
+        .transition(.opacity)
+    }
+
+    // MARK: Footer
+
+    private func footer(_ data: ChartData?) -> some View {
+        HStack(spacing: 6) {
+            Text(data.map { ChartFormat.axis($0.start, range: range) } ?? "")
+            Spacer(minLength: 2)
+            Text(data.map { "记录 \(Fmt.duration($0.span))" } ?? "每 10 秒采样")
+            Spacer(minLength: 2)
+            Text(data.map { ChartFormat.axis($0.end, range: range) } ?? "")
+        }
+        .font(.system(size: 8).monospacedDigit())
+        .foregroundColor(Theme.dim)
+        .frame(height: 10)
+    }
+
+    // MARK: Geometry helpers
+
+    private func yPosition(_ value: Double, data: ChartData, height: CGFloat) -> CGFloat {
+        let n = min(1, max(0, (value - data.yMin) / (data.yMax - data.yMin)))
+        let inset: CGFloat = 4
+        return height - inset - CGFloat(n) * (height - inset * 2)
+    }
+
+    private func xPosition(index: Int, width: CGFloat) -> CGFloat {
+        let inset: CGFloat = 2
+        let n = CGFloat(min(max(index, 0), ChartSeries.pointCount - 1)) / CGFloat(ChartSeries.pointCount - 1)
+        return inset + (width - inset * 2) * n
+    }
+
+    private func nearestIndex(x: CGFloat, data: ChartData, width: CGFloat) -> Int {
+        let inset: CGFloat = 2
+        let usable = max(1, width - inset * 2)
+        let fraction = min(1, max(0, (x - inset) / usable))
+        return min(ChartSeries.pointCount - 1, max(0, Int((fraction * CGFloat(ChartSeries.pointCount - 1)).rounded())))
+    }
+}
+
+// MARK: - Compact sparkline
+
+struct MiniSparkline: View {
+    let history: [HistoryPoint]
+    let privacy: Bool
+
+    var body: some View {
+        GeometryReader { _ in
+            if let data = ChartData.build(history: history, range: .hour1, metric: .equity) {
+                let color = data.isUp ? Theme.green : Theme.red
+                ZStack {
+                    ChartAreaShape(series: data.series)
+                        .fill(LinearGradient(colors: [color.opacity(0.22), Color.clear],
+                                             startPoint: .top, endPoint: .bottom))
+                    ChartLineShape(series: data.series)
+                        .stroke(color.opacity(0.95),
+                                style: StrokeStyle(lineWidth: 1.3, lineCap: .round, lineJoin: .round))
+                }
+                .padding(.vertical, 2)
+                .animation(.easeInOut(duration: 0.5), value: data.series)
+            }
+        }
+        .frame(width: 46, height: 24)
+        .opacity(privacy ? 0 : 1)
+        .accessibilityHidden(true)
+    }
+}

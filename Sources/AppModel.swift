@@ -1,0 +1,428 @@
+import AppKit
+import Combine
+
+final class AppModel: ObservableObject {
+    @Published private(set) var portfolio: Portfolio?
+    @Published private(set) var status: LoadStatus = .idle
+    @Published private(set) var lastError: String?
+    @Published private(set) var lastUpdated: Date?
+    @Published private(set) var isRefreshing = false
+    @Published private(set) var credentialsStatusText = "正在读取密钥…"
+    @Published private(set) var credentialsOK = false
+    @Published private(set) var credentialSourcePath: String = ""
+    @Published private(set) var isImporting = false
+    @Published private(set) var importWarning: String?
+    @Published private(set) var testMessage: String?
+    @Published private(set) var isTesting = false
+    @Published private(set) var settingsWarning: String?
+    @Published private(set) var history: [HistoryPoint] = []
+
+    @Published var settings: AppSettings {
+        didSet {
+            guard started, oldValue != settings else { return }
+            settingsChanged(from: oldValue)
+        }
+    }
+
+    let store = CredentialStore.shared
+    private var api: BinanceAPI
+    private var stored: StoredCredentials?
+    private var currentPair: KeyPair?
+    private var timer: Timer?
+    private var started = false
+    private var bootstrapping = false
+    private var credentialVerified = false
+    private var revertingLoginToggle = false
+    private var wakeObserver: NSObjectProtocol?
+    private let historyStore = HistoryStore.shared
+    private var currentHistoryTestnet = false
+    private var lastHistorySave: TimeInterval = 0
+    private var lastHistoryCompact: TimeInterval = 0
+
+    init() {
+        var loaded = AppSettings.load()
+        let env = ProcessInfo.processInfo.environment
+        if env["BNF_TESTNET"] == "1" { loaded.testnet = true }
+        if env["BNF_COMPACT"] == "1" { loaded.compact = true }
+        if env["BNF_PRIVACY"] == "1" { loaded.privacyMode = true }
+        if env["BNF_EXPAND"] == "1" { loaded.compact = false }
+        if let proxy = env["BNF_PROXY"], let colon = proxy.lastIndex(of: ":") {
+            let host = String(proxy[..<colon])
+            let port = Int(proxy[proxy.index(after: colon)...]) ?? 0
+            if !host.isEmpty, port > 0 {
+                loaded.proxyMode = .custom
+                loaded.proxyHost = host
+                loaded.proxyPort = port
+            }
+        }
+        LoginItem.refreshIfEnabled()
+        loaded.launchAtLogin = LoginItem.isEnabled
+        self.settings = loaded
+        self.api = BinanceAPI(settings: loaded)
+        self.currentPair = nil
+    }
+
+    deinit {
+        timer?.invalidate()
+        if let wakeObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
+        }
+    }
+
+    var isTestnet: Bool { settings.testnet }
+
+    var version: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
+    }
+
+    var pairDisplay: String {
+        if let pair = currentPair {
+            return pair.maskedKey + (settings.testnet ? " · 模拟盘" : "")
+        }
+        return "未配置"
+    }
+
+    var defaultImportURL: URL { store.defaultImportURL }
+
+    var historySummary: String {
+        guard let first = history.first, let last = history.last, history.count > 1 else {
+            return "等待记录..."
+        }
+        let span = max(0, last.t - first.t)
+        return "\(history.count) 个点 · \(Fmt.duration(span))"
+    }
+
+    var historyPointCount: Int { history.count }
+
+    // MARK: - Lifecycle
+
+    func start() {
+        guard !started else { return }
+        started = true
+        currentHistoryTestnet = settings.testnet
+        history = historyStore.load(testnet: currentHistoryTestnet)
+        lastHistoryCompact = Date().timeIntervalSince1970
+        lastHistorySave = 0
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            guard let self else { return }
+            Task { @MainActor in await self.refresh() }
+        }
+        Task { await bootstrap() }
+    }
+
+    @MainActor
+    private func bootstrap() async {
+        guard !bootstrapping else { return }
+        bootstrapping = true
+        defer { bootstrapping = false }
+
+        var loaded = store.load()
+        if loaded == nil {
+            do {
+                loaded = try await importAndValidate(url: store.defaultImportURL, persist: true)
+            } catch {
+                status = .failed
+                lastError = "首次启动未能导入 API 密钥：\(error.localizedDescription)"
+                credentialsStatusText = "未配置"
+                credentialsOK = false
+                return
+            }
+        }
+
+        stored = loaded
+        credentialSourcePath = loaded?.sourceFile ?? store.configURL.path
+        if stored?.live == nil {
+            // Keep testnet-only imports usable if the user explicitly chose testnet later.
+            credentialVerified = false
+        } else {
+            credentialVerified = true
+        }
+        selectPair()
+        guard currentPair != nil else {
+            status = .failed
+            lastError = settings.testnet ? "配置中没有模拟盘密钥，请重新导入。" : "配置中没有实盘密钥，请重新导入。"
+            credentialsStatusText = "未配置"
+            credentialsOK = false
+            return
+        }
+        startTimer()
+        await refresh()
+    }
+
+    private func selectPair() {
+        guard let stored else {
+            currentPair = nil
+            credentialsOK = false
+            credentialsStatusText = "未配置"
+            return
+        }
+        currentPair = settings.testnet ? stored.testnet : stored.live
+        if let pair = currentPair {
+            credentialsOK = true
+            credentialsStatusText = pair.maskedKey + " · " + (credentialVerified ? "已验证" : "未验证") + (settings.testnet ? " · 模拟盘" : "")
+        } else {
+            credentialsOK = false
+            credentialsStatusText = settings.testnet ? "缺少模拟盘密钥" : "缺少实盘密钥"
+        }
+    }
+
+    // MARK: - Refresh
+
+    @MainActor
+    func refresh() async {
+        guard started, !isRefreshing else { return }
+        guard let pair = currentPair else {
+            if status != .failed {
+                status = .failed
+                lastError = "还没有可用的 API 密钥。"
+            }
+            return
+        }
+        isRefreshing = true
+        let targetTestnet = settings.testnet
+        if portfolio == nil { status = .connecting }
+        defer { isRefreshing = false }
+
+        do {
+            let fresh = try await api.fetchPortfolio(pair: pair, testnet: targetTestnet)
+            guard targetTestnet == settings.testnet else { return }
+            portfolio = fresh
+            lastUpdated = fresh.updatedAt
+            lastError = nil
+            status = .live
+            recordHistory(fresh)
+        } catch {
+            lastError = BinanceAPIError.friendlyNetwork(error)
+            status = portfolio == nil ? .failed : .degraded
+        }
+    }
+
+    private func startTimer() {
+        timer?.invalidate()
+        let interval = max(1, settings.refreshInterval)
+        let t = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            Task { @MainActor in await self.refresh() }
+        }
+        t.tolerance = min(0.5, interval * 0.15)
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+
+    private func settingsChanged(from old: AppSettings) {
+        if revertingLoginToggle {
+            settings.save()
+            return
+        }
+        settings.save()
+
+        if old.refreshInterval != settings.refreshInterval {
+            startTimer()
+        }
+        if old.proxyMode != settings.proxyMode || old.proxyHost != settings.proxyHost || old.proxyPort != settings.proxyPort {
+            api = BinanceAPI(settings: settings)
+            testMessage = nil
+            Task { await refresh() }
+        }
+        if old.testnet != settings.testnet {
+            saveHistoryNow()
+            currentHistoryTestnet = settings.testnet
+            history = historyStore.load(testnet: currentHistoryTestnet)
+            lastHistoryCompact = Date().timeIntervalSince1970
+            lastHistorySave = 0
+            portfolio = nil
+            lastError = nil
+            lastUpdated = nil
+            status = .connecting
+            selectPair()
+            if currentPair == nil {
+                status = .failed
+                lastError = settings.testnet ? "配置中没有模拟盘密钥。" : "配置中没有实盘密钥。"
+            } else {
+                Task { await refresh() }
+            }
+        }
+        if old.launchAtLogin != settings.launchAtLogin {
+            let ok = LoginItem.setEnabled(settings.launchAtLogin)
+            if ok {
+                settingsWarning = nil
+            } else {
+                settingsWarning = "无法写入开机自启文件（权限不足）：\(LoginItem.plistURL.path)"
+                revertingLoginToggle = true
+                settings.launchAtLogin = old.launchAtLogin
+                revertingLoginToggle = false
+            }
+        }
+    }
+
+    // MARK: - History
+
+    private func recordHistory(_ portfolio: Portfolio) {
+        let now = Date().timeIntervalSince1970
+        let equity = portfolio.account.equity
+        let pnl = portfolio.account.unrealizedPnL
+        guard equity.isFinite, equity > 0, pnl.isFinite else { return }
+
+        var updated = history
+        if let last = updated.last, now - last.t < HistoryStore.sampleInterval {
+            // Move the live edge while keeping a stable time bucket.
+            updated[updated.count - 1] = HistoryPoint(t: last.t, e: equity, p: pnl)
+        } else {
+            updated.append(HistoryPoint(t: now, e: equity, p: pnl))
+        }
+        if updated.count > 2 && now - lastHistoryCompact > 300 {
+            updated = HistoryStore.compact(updated, now: now)
+            lastHistoryCompact = now
+        }
+        history = updated
+        if now - lastHistorySave > 60 {
+            saveHistoryNow()
+        }
+    }
+
+    func saveHistoryNow() {
+        guard !history.isEmpty else { return }
+        _ = historyStore.save(history, testnet: currentHistoryTestnet)
+        lastHistorySave = Date().timeIntervalSince1970
+    }
+
+    func clearHistory() {
+        history = []
+        historyStore.clear(testnet: currentHistoryTestnet)
+        lastHistorySave = Date().timeIntervalSince1970
+        lastHistoryCompact = Date().timeIntervalSince1970
+    }
+
+    // MARK: - Credentials
+
+    @discardableResult
+    @MainActor
+    func importCredentials(from url: URL) async -> Bool {
+        guard !isImporting else { return false }
+        status = .connecting
+        do {
+            let imported = try await importAndValidate(url: url, persist: true)
+            stored = imported
+            credentialSourcePath = url.path
+            selectPair()
+            guard currentPair != nil else {
+                status = .failed
+                lastError = settings.testnet ? "该文件中没有模拟盘密钥。" : "该文件中没有实盘密钥。"
+                return false
+            }
+            status = .connecting
+            await refresh()
+            return true
+        } catch {
+            status = .failed
+            lastError = error.localizedDescription
+            credentialsStatusText = "导入失败"
+            credentialsOK = false
+            return false
+        }
+    }
+
+    @MainActor
+    func reimportDefault() async {
+        _ = await importCredentials(from: store.defaultImportURL)
+    }
+
+    @MainActor
+    private func importAndValidate(url: URL, persist: Bool) async throws -> StoredCredentials {
+        isImporting = true
+        credentialsStatusText = "正在验证密钥…"
+        importWarning = nil
+        defer { isImporting = false }
+
+        let candidates = try store.candidates(from: url)
+        let liveCandidates = candidates.filter { !$0.isTestnet }
+        let testnetCandidate = candidates.first(where: { $0.isTestnet })?.pair
+
+        var chosen: KeyPair?
+        var verified = false
+        var failureMessage: String?
+
+        for candidate in liveCandidates {
+            let result = await BinanceAPI.probe(pair: candidate.pair, testnet: false, settings: settings)
+            if result.ok {
+                chosen = candidate.pair
+                verified = true
+                break
+            }
+            if failureMessage == nil { failureMessage = result.message }
+        }
+        if chosen == nil, let first = liveCandidates.first {
+            chosen = first.pair
+            verified = false
+        }
+
+        if let testnet = testnetCandidate, settings.testnet {
+            let result = await BinanceAPI.probe(pair: testnet, testnet: true, settings: settings)
+            if !result.ok {
+                importWarning = "模拟盘密钥验证失败：" + (result.message ?? "未知错误")
+            }
+        }
+
+        var imported = StoredCredentials()
+        imported.live = chosen
+        imported.testnet = testnetCandidate
+        imported.importedAt = Date()
+        imported.sourceFile = url.path
+        credentialVerified = verified
+
+        if persist {
+            do {
+                try store.save(imported)
+                credentialSourcePath = store.configURL.path
+            } catch {
+                importWarning = "密钥已载入内存，但无法写入配置文件：\(error.localizedDescription)"
+                credentialSourcePath = url.path
+            }
+        }
+
+        if !verified, let failureMessage {
+            importWarning = "自动验证未通过，仍已导入第一组实盘密钥：\(failureMessage)"
+        }
+        credentialsStatusText = chosen.map { $0.maskedKey + " · " + (verified ? "已验证" : "未验证") } ?? "只找到模拟盘密钥"
+        return imported
+    }
+
+    @MainActor
+    func testConnection() async {
+        guard let pair = currentPair else {
+            testMessage = "还没有可用的 API 密钥。"
+            return
+        }
+        isTesting = true
+        testMessage = nil
+        let result = await BinanceAPI.probe(pair: pair, testnet: settings.testnet, settings: settings)
+        if result.ok {
+            testMessage = "连接成功：网络、签名与读取权限均正常。"
+            await refresh()
+        } else {
+            testMessage = "连接失败：" + (result.message ?? "未知错误")
+        }
+        isTesting = false
+    }
+
+    func clearTestMessage() {
+        testMessage = nil
+    }
+
+    // MARK: - Actions
+
+    func toggleCompact() {
+        settings.compact.toggle()
+    }
+
+    func togglePrivacy() {
+        settings.privacyMode.toggle()
+    }
+
+    func quit() {
+        settings.save()
+        NSApp.terminate(nil)
+    }
+}

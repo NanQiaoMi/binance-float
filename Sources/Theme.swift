@@ -1,0 +1,116 @@
+import SwiftUI
+
+enum Theme {
+    static let bg = Color(hex: 0x0B0E11)
+    static let surface = Color(hex: 0x141920)
+    static let surfaceHi = Color(hex: 0x1B222B)
+    static let stroke = Color.white.opacity(0.08)
+    static let text = Color(hex: 0xEAECEF)
+    static let sub = Color(hex: 0x8B95A5)
+    static let dim = Color(hex: 0x5C6673)
+    static let green = Color(hex: 0x2EBD85)
+    static let red = Color(hex: 0xF6465D)
+    static let amber = Color(hex: 0xF0B90B)
+    static let blue = Color(hex: 0x4C8DFF)
+}
+
+extension Color {
+    init(hex: UInt32, alpha: Double = 1.0) {
+        let r = Double((hex >> 16) & 0xFF) / 255.0
+        let g = Double((hex >> 8) & 0xFF) / 255.0
+        let b = Double(hex & 0xFF) / 255.0
+        self.init(.sRGB, red: r, green: g, blue: b, opacity: alpha)
+    }
+}
+
+enum Fmt {
+    private static func formatter(_ decimals: Int, grouping: Bool = true) -> NumberFormatter {
+        let f = NumberFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.numberStyle = .decimal
+        f.usesGroupingSeparator = grouping
+        f.groupingSeparator = ","
+        f.minimumFractionDigits = decimals
+        f.maximumFractionDigits = decimals
+        return f
+    }
+
+    static func money(_ value: Double, decimals: Int = 2, signed: Bool = false) -> String {
+        guard value.isFinite else { return "--" }
+        let text = formatter(decimals).string(from: NSNumber(value: abs(value))) ?? String(format: "%.2f", abs(value))
+        if value < 0 { return "-" + text }
+        if signed && value > 0 { return "+" + text }
+        return text
+    }
+
+    static func grouped(_ value: Double, maxDecimals: Int) -> String {
+        guard value.isFinite else { return "--" }
+        let f = NumberFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.numberStyle = .decimal
+        f.usesGroupingSeparator = true
+        f.groupingSeparator = ","
+        f.minimumFractionDigits = 0
+        f.maximumFractionDigits = maxDecimals
+        return f.string(from: NSNumber(value: value)) ?? String(value)
+    }
+
+    static func price(_ value: Double) -> String {
+        guard value.isFinite, value != 0 else { return "--" }
+        let a = abs(value)
+        let decimals: Int
+        if a >= 1000 { decimals = 2 }
+        else if a >= 100 { decimals = 2 }
+        else if a >= 1 { decimals = 4 }
+        else if a >= 0.01 { decimals = 5 }
+        else { decimals = 7 }
+        return formatter(decimals).string(from: NSNumber(value: value)) ?? String(format: "%.\(decimals)f", value)
+    }
+
+    static func qty(_ value: Double) -> String {
+        guard value.isFinite else { return "--" }
+        return grouped(value, maxDecimals: 6)
+    }
+
+    static func pct(_ value: Double, signed: Bool = true, decimals: Int = 2) -> String {
+        guard value.isFinite else { return "--" }
+        let s = formatter(decimals, grouping: false).string(from: NSNumber(value: abs(value))) ?? "0"
+        if value < 0 { return "-" + s + "%" }
+        if signed && value > 0 { return "+" + s + "%" }
+        return s + "%"
+    }
+
+    static func roe(_ value: Double) -> String {
+        guard value.isFinite else { return "--" }
+        let decimals = abs(value) >= 100 ? 1 : 2
+        return pct(value, signed: true, decimals: decimals)
+    }
+
+    static func compactMoney(_ value: Double) -> String {
+        let a = abs(value)
+        if a >= 1_000_000 { return String(format: "%.2fM", value / 1_000_000) }
+        if a >= 10_000 { return String(format: "%.2fK", value / 1_000) }
+        return money(value)
+    }
+
+    static func duration(_ seconds: TimeInterval) -> String {
+        guard seconds.isFinite, seconds > 0 else { return "刚刚" }
+        if seconds < 60 { return "\(Int(seconds.rounded())) 秒" }
+        if seconds < 3600 { return "\(Int(seconds / 60)) 分钟" }
+        if seconds < 86400 {
+            let hours = Int(seconds / 3600)
+            let minutes = Int((seconds.truncatingRemainder(dividingBy: 3600)) / 60)
+            return minutes > 0 ? "\(hours) 小时 \(minutes) 分" : "\(hours) 小时"
+        }
+        let days = Int(seconds / 86400)
+        let hours = Int((seconds.truncatingRemainder(dividingBy: 86400)) / 3600)
+        return hours > 0 ? "\(days) 天 \(hours) 小时" : "\(days) 天"
+    }
+
+    static func age(_ seconds: TimeInterval) -> String {
+        if seconds < 1 { return "刚刚" }
+        if seconds < 60 { return "\(Int(seconds)) 秒前" }
+        if seconds < 3600 { return "\(Int(seconds / 60)) 分钟前" }
+        return "\(Int(seconds / 3600)) 小时前"
+    }
+}
