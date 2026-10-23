@@ -105,6 +105,16 @@ struct ChartData {
         }
 
         let values = samples.map { $0.value(metric) }
+        var displayValues = values
+        if displayValues.count > 2 {
+            var smoothed = displayValues
+            for i in 1..<(displayValues.count - 1) {
+                smoothed[i] = displayValues[i - 1] * 0.22
+                            + displayValues[i] * 0.56
+                            + displayValues[i + 1] * 0.22
+            }
+            displayValues = smoothed
+        }
         guard let minV = values.min(), let maxV = values.max() else { return nil }
         var lo = minV
         var hi = maxV
@@ -126,7 +136,7 @@ struct ChartData {
         let domain = hi - lo
         guard domain > 0 else { return nil }
 
-        let normalized = values.map { min(1, max(0, ($0 - lo) / domain)) }
+        let normalized = displayValues.map { min(1, max(0, ($0 - lo) / domain)) }
         let baseline = metric == .equity ? values[0] : 0
         let delta = values[values.count - 1] - values[0]
         let deltaPct = metric == .equity && values[0] != 0 ? delta / values[0] * 100 : 0
@@ -146,7 +156,7 @@ struct ChartData {
 /// Fixed-length normalized series so SwiftUI can interpolate the curve when a
 /// new history point arrives or the range/metric is switched.
 struct ChartSeries: VectorArithmetic, Equatable {
-    static let pointCount = 128
+    static let pointCount = 96
     var values: [Double]
 
     static var zero: ChartSeries {
@@ -202,14 +212,43 @@ enum ChartGeometry {
             return path
         }
         guard pts.count > 2 else { return path }
-        for i in 0..<(pts.count - 1) {
-            let p0 = pts[max(0, i - 1)]
-            let p1 = pts[i]
-            let p2 = pts[i + 1]
-            let p3 = pts[min(pts.count - 1, i + 2)]
-            let c1 = CGPoint(x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6)
-            let c2 = CGPoint(x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6)
-            path.addCurve(to: p2, control1: c1, control2: c2)
+
+        let n = pts.count
+        var slopes = [CGFloat](repeating: 0, count: n - 1)
+        for i in 0..<(n - 1) {
+            let dx = max(0.0001, pts[i + 1].x - pts[i].x)
+            slopes[i] = (pts[i + 1].y - pts[i].y) / dx
+        }
+        var tangents = [CGFloat](repeating: 0, count: n)
+        tangents[0] = slopes[0]
+        tangents[n - 1] = slopes[n - 2]
+        for i in 1..<(n - 1) {
+            if slopes[i - 1] * slopes[i] <= 0 {
+                tangents[i] = 0
+            } else {
+                tangents[i] = (slopes[i - 1] + slopes[i]) / 2
+            }
+        }
+        for i in 0..<(n - 1) {
+            guard slopes[i] != 0 else {
+                tangents[i] = 0
+                tangents[i + 1] = 0
+                continue
+            }
+            let a = tangents[i] / slopes[i]
+            let b = tangents[i + 1] / slopes[i]
+            let magnitude = sqrt(a * a + b * b)
+            if magnitude > 3 {
+                let scale = 3 / magnitude
+                tangents[i] = scale * a * slopes[i]
+                tangents[i + 1] = scale * b * slopes[i]
+            }
+        }
+        for i in 0..<(n - 1) {
+            let dx = pts[i + 1].x - pts[i].x
+            let c1 = CGPoint(x: pts[i].x + dx / 3, y: pts[i].y + tangents[i] * dx / 3)
+            let c2 = CGPoint(x: pts[i + 1].x - dx / 3, y: pts[i + 1].y - tangents[i + 1] * dx / 3)
+            path.addCurve(to: pts[i + 1], control1: c1, control2: c2)
         }
         return path
     }
@@ -225,27 +264,6 @@ struct ChartLineShape: Shape {
 
     func path(in rect: CGRect) -> Path {
         ChartGeometry.linePath(series.values, in: rect)
-    }
-}
-
-struct ChartDotPatternShape: Shape {
-    var spacing: CGFloat = 4.0
-    var radius: CGFloat = 0.85
-
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        guard spacing > 0 else { return path }
-        var y = rect.minY + spacing * 0.5
-        while y < rect.maxY {
-            var x = rect.minX + spacing * 0.5
-            while x < rect.maxX {
-                path.addEllipse(in: CGRect(x: x - radius, y: y - radius,
-                                           width: radius * 2, height: radius * 2))
-                x += spacing
-            }
-            y += spacing
-        }
-        return path
     }
 }
 
@@ -326,7 +344,7 @@ struct EquityChartCard: View {
         .frame(height: WidgetMetrics.chartHeight)
         .background(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color.white.opacity(0.016))
+                .fill(Color.white.opacity(0.018))
         )
         .animation(Motion.chart, value: data?.series)
         .animation(.easeInOut(duration: 0.22), value: privacy)
@@ -337,17 +355,16 @@ struct EquityChartCard: View {
 
     private func header(_ data: ChartData?) -> some View {
         HStack(spacing: 8) {
-            metricTabs
+            metricControl
+            rangeControl
             Spacer(minLength: 4)
             deltaView(data)
-            Spacer(minLength: 4)
-            rangeTabs
         }
         .frame(height: 24)
     }
 
-    private var metricTabs: some View {
-        HStack(spacing: 12) {
+    private var metricControl: some View {
+        HStack(spacing: 1) {
             ForEach(ChartMetric.allCases) { item in
                 Button {
                     withAnimation(Motion.chip) {
@@ -355,30 +372,30 @@ struct EquityChartCard: View {
                         hoverX = nil
                     }
                 } label: {
-                    VStack(spacing: 3) {
-                        Text(item.label)
-                            .font(.system(size: 9.5, weight: .semibold))
-                            .foregroundColor(metric == item ? Theme.text : Theme.sub)
-                        ZStack {
-                            Capsule().fill(Color.clear).frame(width: 14, height: 2)
+                    Text(item.label)
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundColor(metric == item ? Theme.text : Theme.sub)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background {
                             if metric == item {
                                 Capsule()
-                                    .fill(Theme.green)
-                                    .frame(width: 14, height: 2)
-                                    .matchedGeometryEffect(id: "metricUnderline", in: metricNamespace)
+                                    .fill(Color.white.opacity(0.13))
+                                    .matchedGeometryEffect(id: "metricThumb", in: metricNamespace)
+                                    .shadow(color: .black.opacity(0.18), radius: 1.5, y: 0.5)
                             }
                         }
-                    }
-                    .padding(.vertical, 4)
-                    .contentShape(Rectangle())
+                        .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
             }
         }
+        .padding(2)
+        .background(Capsule().fill(Color.white.opacity(0.05)))
     }
 
-    private var rangeTabs: some View {
-        HStack(spacing: 9) {
+    private var rangeControl: some View {
+        HStack(spacing: 1) {
             ForEach(ChartRange.allCases) { item in
                 Button {
                     withAnimation(Motion.chip) {
@@ -386,27 +403,27 @@ struct EquityChartCard: View {
                         hoverX = nil
                     }
                 } label: {
-                    VStack(spacing: 3) {
-                        Text(item.title)
-                            .font(.system(size: 9.5, weight: .semibold))
-                            .foregroundColor(range == item ? Theme.text : Theme.sub)
-                        ZStack {
-                            Capsule().fill(Color.clear).frame(width: 12, height: 2)
+                    Text(item.title)
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundColor(range == item ? Theme.text : Theme.sub)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 3)
+                        .background {
                             if range == item {
                                 Capsule()
-                                    .fill(Theme.green)
-                                    .frame(width: 12, height: 2)
-                                    .matchedGeometryEffect(id: "rangeUnderline", in: rangeNamespace)
+                                    .fill(Color.white.opacity(0.13))
+                                    .matchedGeometryEffect(id: "rangeThumb", in: rangeNamespace)
+                                    .shadow(color: .black.opacity(0.18), radius: 1.5, y: 0.5)
                             }
                         }
-                    }
-                    .padding(.vertical, 4)
-                    .contentShape(Rectangle())
+                        .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
                 .help("最近 \(item.helpText)")
             }
         }
+        .padding(2)
+        .background(Capsule().fill(Color.white.opacity(0.05)))
     }
 
     @ViewBuilder
@@ -419,24 +436,19 @@ struct EquityChartCard: View {
             .foregroundColor(Theme.dim)
         } else if let data {
             let color = data.isUp ? Theme.green : Theme.red
-            HStack(spacing: 4) {
+            HStack(spacing: 3) {
                 Text(metric == .equity ? "区间" : "当前")
                     .font(.system(size: 8))
                     .foregroundColor(Theme.dim)
-                HStack(spacing: 3) {
-                    if metric == .equity {
-                        AnimatedMoneyText(value: data.delta, signed: true)
-                        AnimatedPercentText(value: data.deltaPct)
-                    } else {
-                        AnimatedMoneyText(value: data.lastValue, signed: true)
-                    }
+                if metric == .equity {
+                    AnimatedMoneyText(value: data.delta, signed: true)
+                    AnimatedPercentText(value: data.deltaPct)
+                } else {
+                    AnimatedMoneyText(value: data.lastValue, signed: true)
                 }
-                .font(.system(size: 9.5, weight: .semibold, design: .rounded).monospacedDigit())
-                .foregroundColor(color)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .background(Capsule().fill(color.opacity(0.12)))
             }
+            .font(.system(size: 9.5, weight: .semibold, design: .rounded).monospacedDigit())
+            .foregroundColor(color)
         } else {
             Text("记录中…")
                 .font(.system(size: 8.5))
@@ -450,7 +462,6 @@ struct EquityChartCard: View {
         GeometryReader { geo in
             let size = geo.size
             ZStack {
-                grid(size)
                 if let data {
                     chartContent(data, size: size)
                 } else {
@@ -493,26 +504,21 @@ struct EquityChartCard: View {
             .stroke(color.opacity(0.20), style: StrokeStyle(lineWidth: 0.7, dash: [3, 3]))
 
             ChartAreaShape(series: data.series)
-                .fill(LinearGradient(colors: [color.opacity(0.07), color.opacity(0.005)],
+                .fill(LinearGradient(colors: [color.opacity(0.22), color.opacity(0.012)],
                                      startPoint: .top, endPoint: .bottom))
 
-            ChartDotPatternShape(spacing: 4.0, radius: 0.85)
-                .fill(LinearGradient(colors: [color.opacity(0.56), color.opacity(0.09)],
-                                     startPoint: .top, endPoint: .bottom))
-                .mask(ChartAreaShape(series: data.series).fill(Color.white))
+            ChartLineShape(series: data.series)
+                .stroke(color.opacity(0.10), style: StrokeStyle(lineWidth: 3.0, lineCap: .round, lineJoin: .round))
+                .blur(radius: 2.5)
 
             ChartLineShape(series: data.series)
-                .stroke(color.opacity(0.08), style: StrokeStyle(lineWidth: 3.0, lineCap: .round, lineJoin: .round))
-                .blur(radius: 3)
-
-            ChartLineShape(series: data.series)
-                .stroke(color, style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round))
+                .stroke(color, style: StrokeStyle(lineWidth: 2.0, lineCap: .round, lineJoin: .round))
 
             Circle()
                 .fill(color)
                 .frame(width: 6, height: 6)
-                .overlay(Circle().stroke(Color.white.opacity(0.8), lineWidth: 1))
-                .shadow(color: color.opacity(0.55), radius: 3)
+                .overlay(Circle().stroke(Color.white.opacity(0.9), lineWidth: 1))
+                .shadow(color: color.opacity(0.45), radius: 2.5)
                 .position(x: endX, y: endY)
 
             if let hoverX {

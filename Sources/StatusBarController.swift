@@ -74,8 +74,8 @@ final class StatusBarController: NSObject, NSMenuDelegate {
             } else {
                 text = Fmt.money(account.unrealizedPnL, signed: true)
             }
-            color = account.unrealizedPnL >= 0 ? NSColor(calibratedRed: 0.0, green: 0.753, blue: 0.463, alpha: 1)
-                                               : NSColor(calibratedRed: 1.0, green: 0.302, blue: 0.31, alpha: 1)
+            color = account.unrealizedPnL >= 0 ? NSColor(calibratedRed: 0.188, green: 0.82, blue: 0.345, alpha: 1)
+                                               : NSColor(calibratedRed: 1.0, green: 0.27, blue: 0.227, alpha: 1)
         } else if model.status == .connecting {
             text = "连接中"
             color = NSColor.secondaryLabelColor
