@@ -267,6 +267,27 @@ struct ChartLineShape: Shape {
     }
 }
 
+struct ChartDotPatternShape: Shape {
+    var spacing: CGFloat = 4.0
+    var radius: CGFloat = 0.7
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        guard spacing > 0 else { return path }
+        var y = rect.minY + spacing * 0.5
+        while y < rect.maxY {
+            var x = rect.minX + spacing * 0.5
+            while x < rect.maxX {
+                path.addEllipse(in: CGRect(x: x - radius, y: y - radius,
+                                           width: radius * 2, height: radius * 2))
+                x += spacing
+            }
+            y += spacing
+        }
+        return path
+    }
+}
+
 struct ChartAreaShape: Shape {
     var series: ChartSeries
 
@@ -504,8 +525,13 @@ struct EquityChartCard: View {
             .stroke(color.opacity(0.20), style: StrokeStyle(lineWidth: 0.7, dash: [3, 3]))
 
             ChartAreaShape(series: data.series)
-                .fill(LinearGradient(colors: [color.opacity(0.22), color.opacity(0.012)],
+                .fill(LinearGradient(colors: [color.opacity(0.18), color.opacity(0.01)],
                                      startPoint: .top, endPoint: .bottom))
+
+            ChartDotPatternShape(spacing: 4.0, radius: 0.7)
+                .fill(LinearGradient(colors: [color.opacity(0.30), color.opacity(0.055)],
+                                     startPoint: .top, endPoint: .bottom))
+                .mask(ChartAreaShape(series: data.series).fill(Color.white))
 
             ChartLineShape(series: data.series)
                 .stroke(color.opacity(0.10), style: StrokeStyle(lineWidth: 3.0, lineCap: .round, lineJoin: .round))
