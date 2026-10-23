@@ -146,7 +146,7 @@ struct ChartData {
 /// Fixed-length normalized series so SwiftUI can interpolate the curve when a
 /// new history point arrives or the range/metric is switched.
 struct ChartSeries: VectorArithmetic, Equatable {
-    static let pointCount = 96
+    static let pointCount = 128
     var values: [Double]
 
     static var zero: ChartSeries {
@@ -225,6 +225,27 @@ struct ChartLineShape: Shape {
 
     func path(in rect: CGRect) -> Path {
         ChartGeometry.linePath(series.values, in: rect)
+    }
+}
+
+struct ChartDotPatternShape: Shape {
+    var spacing: CGFloat = 4.0
+    var radius: CGFloat = 0.85
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        guard spacing > 0 else { return path }
+        var y = rect.minY + spacing * 0.5
+        while y < rect.maxY {
+            var x = rect.minX + spacing * 0.5
+            while x < rect.maxX {
+                path.addEllipse(in: CGRect(x: x - radius, y: y - radius,
+                                           width: radius * 2, height: radius * 2))
+                x += spacing
+            }
+            y += spacing
+        }
+        return path
     }
 }
 
@@ -472,15 +493,20 @@ struct EquityChartCard: View {
             .stroke(color.opacity(0.20), style: StrokeStyle(lineWidth: 0.7, dash: [3, 3]))
 
             ChartAreaShape(series: data.series)
-                .fill(LinearGradient(colors: [color.opacity(0.32), color.opacity(0.012)],
+                .fill(LinearGradient(colors: [color.opacity(0.07), color.opacity(0.005)],
                                      startPoint: .top, endPoint: .bottom))
 
+            ChartDotPatternShape(spacing: 4.0, radius: 0.85)
+                .fill(LinearGradient(colors: [color.opacity(0.56), color.opacity(0.09)],
+                                     startPoint: .top, endPoint: .bottom))
+                .mask(ChartAreaShape(series: data.series).fill(Color.white))
+
             ChartLineShape(series: data.series)
-                .stroke(color.opacity(0.10), style: StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round))
+                .stroke(color.opacity(0.08), style: StrokeStyle(lineWidth: 3.0, lineCap: .round, lineJoin: .round))
                 .blur(radius: 3)
 
             ChartLineShape(series: data.series)
-                .stroke(color, style: StrokeStyle(lineWidth: 2.0, lineCap: .round, lineJoin: .round))
+                .stroke(color, style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round))
 
             Circle()
                 .fill(color)
