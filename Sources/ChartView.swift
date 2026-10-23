@@ -295,21 +295,17 @@ struct EquityChartCard: View {
         VStack(spacing: 0) {
             header(data)
             plot(data)
-                .frame(height: 100)
-                .padding(.top, 6)
+                .frame(height: 122)
+                .padding(.top, 8)
             footer(data)
-                .frame(height: 10)
-                .padding(.top, 4)
+                .frame(height: 12)
+                .padding(.top, 6)
         }
-        .padding(10)
+        .padding(12)
         .frame(height: WidgetMetrics.chartHeight)
         .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color.white.opacity(0.030))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.055), lineWidth: 0.8)
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color.white.opacity(0.016))
         )
         .animation(Motion.chart, value: data?.series)
         .animation(.easeInOut(duration: 0.22), value: privacy)
@@ -319,74 +315,77 @@ struct EquityChartCard: View {
     // MARK: Header
 
     private func header(_ data: ChartData?) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: "chart.xyaxis.line")
-                .font(.system(size: 9, weight: .medium))
-                .foregroundColor(Theme.dim)
-
-            HStack(spacing: 1) {
-                ForEach(ChartMetric.allCases) { item in
-                    Button {
-                        withAnimation(Motion.chip) {
-                            metricRaw = item.rawValue
-                            hoverX = nil
-                        }
-                    } label: {
-                        Text(item.label)
-                            .font(.system(size: 9, weight: .semibold))
-                            .foregroundColor(metric == item ? Theme.text : Theme.dim)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 3)
-                            .background {
-                                if metric == item {
-                                    Capsule()
-                                        .fill(Color.white.opacity(0.13))
-                                        .matchedGeometryEffect(id: "metric", in: metricNamespace)
-                                        .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
-                                }
-                            }
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(2)
-            .background(Capsule().fill(Color.white.opacity(0.05)))
-
-            HStack(spacing: 1) {
-                ForEach(ChartRange.allCases) { item in
-                    Button {
-                        withAnimation(Motion.chip) {
-                            rangeRaw = item.rawValue
-                            hoverX = nil
-                        }
-                    } label: {
-                        Text(item.title)
-                            .font(.system(size: 9, weight: .semibold))
-                            .foregroundColor(range == item ? Theme.text : Theme.dim)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 3)
-                            .background {
-                                if range == item {
-                                    Capsule()
-                                        .fill(Color.white.opacity(0.13))
-                                        .matchedGeometryEffect(id: "range", in: rangeNamespace)
-                                        .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
-                                }
-                            }
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .help("最近 \(item.helpText)")
-                }
-            }
-            .padding(2)
-            .background(Capsule().fill(Color.white.opacity(0.05)))
-
-            Spacer(minLength: 2)
+        HStack(spacing: 8) {
+            metricTabs
+            Spacer(minLength: 4)
             deltaView(data)
+            Spacer(minLength: 4)
+            rangeTabs
         }
-        .frame(height: 22)
+        .frame(height: 24)
+    }
+
+    private var metricTabs: some View {
+        HStack(spacing: 12) {
+            ForEach(ChartMetric.allCases) { item in
+                Button {
+                    withAnimation(Motion.chip) {
+                        metricRaw = item.rawValue
+                        hoverX = nil
+                    }
+                } label: {
+                    VStack(spacing: 3) {
+                        Text(item.label)
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundColor(metric == item ? Theme.text : Theme.sub)
+                        ZStack {
+                            Capsule().fill(Color.clear).frame(width: 14, height: 2)
+                            if metric == item {
+                                Capsule()
+                                    .fill(Theme.green)
+                                    .frame(width: 14, height: 2)
+                                    .matchedGeometryEffect(id: "metricUnderline", in: metricNamespace)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 4)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private var rangeTabs: some View {
+        HStack(spacing: 9) {
+            ForEach(ChartRange.allCases) { item in
+                Button {
+                    withAnimation(Motion.chip) {
+                        rangeRaw = item.rawValue
+                        hoverX = nil
+                    }
+                } label: {
+                    VStack(spacing: 3) {
+                        Text(item.title)
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundColor(range == item ? Theme.text : Theme.sub)
+                        ZStack {
+                            Capsule().fill(Color.clear).frame(width: 12, height: 2)
+                            if range == item {
+                                Capsule()
+                                    .fill(Theme.green)
+                                    .frame(width: 12, height: 2)
+                                    .matchedGeometryEffect(id: "rangeUnderline", in: rangeNamespace)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 4)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("最近 \(item.helpText)")
+            }
+        }
     }
 
     @ViewBuilder
@@ -399,22 +398,23 @@ struct EquityChartCard: View {
             .foregroundColor(Theme.dim)
         } else if let data {
             let color = data.isUp ? Theme.green : Theme.red
-            HStack(spacing: 3) {
+            HStack(spacing: 4) {
                 Text(metric == .equity ? "区间" : "当前")
                     .font(.system(size: 8))
                     .foregroundColor(Theme.dim)
-                if metric == .equity {
-                    AnimatedMoneyText(value: data.delta, signed: true)
-                        .font(.system(size: 9.5, weight: .semibold, design: .rounded).monospacedDigit())
-                        .foregroundColor(color)
-                    AnimatedPercentText(value: data.deltaPct)
-                        .font(.system(size: 8, design: .rounded).monospacedDigit())
-                        .foregroundColor(color.opacity(0.85))
-                } else {
-                    AnimatedMoneyText(value: data.lastValue, signed: true)
-                        .font(.system(size: 9.5, weight: .semibold, design: .rounded).monospacedDigit())
-                        .foregroundColor(color)
+                HStack(spacing: 3) {
+                    if metric == .equity {
+                        AnimatedMoneyText(value: data.delta, signed: true)
+                        AnimatedPercentText(value: data.deltaPct)
+                    } else {
+                        AnimatedMoneyText(value: data.lastValue, signed: true)
+                    }
                 }
+                .font(.system(size: 9.5, weight: .semibold, design: .rounded).monospacedDigit())
+                .foregroundColor(color)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(Capsule().fill(color.opacity(0.12)))
             }
         } else {
             Text("记录中…")
@@ -454,7 +454,7 @@ struct EquityChartCard: View {
             }
             .clipped()
         }
-        .frame(height: 100)
+        .frame(height: 122)
     }
 
     private func chartContent(_ data: ChartData, size: CGSize) -> some View {
@@ -472,21 +472,21 @@ struct EquityChartCard: View {
             .stroke(color.opacity(0.20), style: StrokeStyle(lineWidth: 0.7, dash: [3, 3]))
 
             ChartAreaShape(series: data.series)
-                .fill(LinearGradient(colors: [color.opacity(0.22), color.opacity(0.01)],
+                .fill(LinearGradient(colors: [color.opacity(0.32), color.opacity(0.012)],
                                      startPoint: .top, endPoint: .bottom))
 
             ChartLineShape(series: data.series)
-                .stroke(color.opacity(0.24), style: StrokeStyle(lineWidth: 4.5, lineCap: .round, lineJoin: .round))
-                .blur(radius: 4)
+                .stroke(color.opacity(0.10), style: StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round))
+                .blur(radius: 3)
 
             ChartLineShape(series: data.series)
-                .stroke(color, style: StrokeStyle(lineWidth: 1.9, lineCap: .round, lineJoin: .round))
+                .stroke(color, style: StrokeStyle(lineWidth: 2.0, lineCap: .round, lineJoin: .round))
 
             Circle()
                 .fill(color)
                 .frame(width: 6, height: 6)
                 .overlay(Circle().stroke(Color.white.opacity(0.8), lineWidth: 1))
-                .shadow(color: color.opacity(0.8), radius: 5)
+                .shadow(color: color.opacity(0.55), radius: 3)
                 .position(x: endX, y: endY)
 
             if let hoverX {
@@ -549,7 +549,7 @@ struct EquityChartCard: View {
                 path.addLine(to: CGPoint(x: size.width, y: y))
             }
         }
-        .stroke(Color.white.opacity(0.045), lineWidth: 0.6)
+        .stroke(Color.white.opacity(0.035), style: StrokeStyle(lineWidth: 0.6, dash: [2, 4]))
     }
 
     private var emptyPlot: some View {
@@ -600,9 +600,9 @@ struct EquityChartCard: View {
             Spacer(minLength: 2)
             Text(data.map { ChartFormat.axis($0.end, range: range) } ?? "")
         }
-        .font(.system(size: 8).monospacedDigit())
+        .font(.system(size: 8.5).monospacedDigit())
         .foregroundColor(Theme.dim)
-        .frame(height: 10)
+        .frame(height: 12)
     }
 
     // MARK: Geometry helpers
