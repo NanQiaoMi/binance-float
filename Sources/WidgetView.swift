@@ -293,6 +293,7 @@ struct ExpandedWidgetView: View {
                 ScrollView(.vertical, showsIndicators: positions.count > WidgetMetrics.maxRows) {
                     VStack(spacing: 0) {
                         ForEach(Array(positions.enumerated()), id: \.element.id) { index, position in
+                            let _ = index
                             PositionRow(position: position,
                                         privacy: model.settings.privacyMode,
                                         isTestnet: model.settings.testnet,
@@ -304,6 +305,7 @@ struct ExpandedWidgetView: View {
                                                 hoveredPositionID = nil
                                             }
                                         })
+                                .transition(.opacity.combined(with: .move(edge: .top)))
                             if index < positions.count - 1 {
                                 Rectangle()
                                     .fill(Color.white.opacity(0.05))
@@ -312,6 +314,7 @@ struct ExpandedWidgetView: View {
                             }
                         }
                     }
+                    .animation(.easeInOut(duration: 0.28), value: positions.map(\.id))
                 }
                 .frame(height: CGFloat(min(positions.count, WidgetMetrics.maxRows)) * WidgetMetrics.rowHeight)
             }
@@ -471,6 +474,7 @@ struct CompactWidgetView: View {
         .padding(.horizontal, 12)
         .frame(width: WidgetMetrics.compactWidth, height: WidgetMetrics.compactHeight)
         .animation(.easeInOut(duration: 0.25), value: pnlColor)
+        .animation(.easeInOut(duration: 0.25), value: model.settings.privacyMode)
         .contextMenu {
             Button("立即刷新") { Task { await model.refresh() } }
             Button("展开悬浮窗") { model.toggleCompact() }

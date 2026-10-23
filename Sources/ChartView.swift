@@ -310,6 +310,7 @@ struct EquityChartCard: View {
                 .strokeBorder(Color.white.opacity(0.05), lineWidth: 1)
         )
         .animation(.easeInOut(duration: 0.55), value: data?.series)
+        .animation(.easeInOut(duration: 0.25), value: privacy)
         .onChange(of: privacy) { _ in hoverX = nil }
     }
 
@@ -330,7 +331,7 @@ struct EquityChartCard: View {
                         }
                     } label: {
                         Text(item.label)
-                            .font(.system(size: 8.5, weight: .semibold))
+                            .font(.system(size: 9, weight: .semibold))
                             .foregroundColor(metric == item ? Theme.text : Theme.dim)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 2.5)
@@ -351,7 +352,7 @@ struct EquityChartCard: View {
                         }
                     } label: {
                         Text(item.title)
-                            .font(.system(size: 8.5, weight: .semibold))
+                            .font(.system(size: 9, weight: .semibold))
                             .foregroundColor(range == item ? Theme.green : Theme.dim)
                             .padding(.horizontal, 4.5)
                             .padding(.vertical, 2.5)
@@ -420,7 +421,7 @@ struct EquityChartCard: View {
                     emptyPlot
                 }
             }
-            .blur(radius: privacy ? 5 : 0)
+            .blur(radius: privacy ? 7 : 0)
             .overlay {
                 if privacy {
                     privacyOverlay
@@ -561,7 +562,7 @@ struct EquityChartCard: View {
     private var privacyOverlay: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color(hex: 0x0B0E11).opacity(0.52))
+                .fill(Color(hex: 0x0B0E11).opacity(0.56))
             HStack(spacing: 5) {
                 Image(systemName: "lock.fill").font(.system(size: 8.5))
                 Text("隐私模式").font(.system(size: 9, weight: .medium))

@@ -70,11 +70,11 @@ final class FloatingPanelController {
 
         model.$portfolio
             .receive(on: RunLoop.main)
-            .sink { [weak self] _ in self?.syncLayout() }
+            .sink { [weak self] _ in self?.syncLayout(animated: true) }
             .store(in: &cancellables)
         model.$status
             .receive(on: RunLoop.main)
-            .sink { [weak self] _ in self?.syncLayout() }
+            .sink { [weak self] _ in self?.syncLayout(animated: true) }
             .store(in: &cancellables)
         model.$settings
             .receive(on: RunLoop.main)
