@@ -37,59 +37,14 @@ struct AnimatedROEText: View {
     }
 }
 
-// MARK: - Airport-style split-flap cards
-
-enum FlipCardStyle {
-    case hero
-    case pnl
-    case compact
-
-    var width: CGFloat {
-        switch self {
-        case .hero: return 17.5
-        case .pnl: return 12
-        case .compact: return 9.5
-        }
-    }
-
-    var height: CGFloat {
-        switch self {
-        case .hero: return 32
-        case .pnl: return 22
-        case .compact: return 17
-        }
-    }
-
-    var corner: CGFloat {
-        switch self {
-        case .hero: return 3.5
-        case .pnl: return 2.5
-        case .compact: return 2
-        }
-    }
-
-    var gap: CGFloat {
-        switch self {
-        case .hero: return 1.3
-        case .pnl: return 1.0
-        case .compact: return 0.8
-        }
-    }
-
-    var punctuationDrop: CGFloat {
-        switch self {
-        case .hero: return 5
-        case .pnl: return 4
-        case .compact: return 3
-        }
-    }
-}
-
-struct FlipNumberText: View {
+/// Primary number motion: only changed digits move. Each changed digit slides
+/// out/in vertically, fades, gets a tiny blur, and starts slightly after the
+/// digit to its right (ones digit first) for an Apple-like cascade.
+struct MorphNumberText: View {
     var value: Double
     var decimals: Int = 2
     var signed: Bool = false
-    var style: FlipCardStyle
+    var lift: CGFloat = 2.5
 
     private var text: String {
         signed ? Fmt.money(value, decimals: decimals, signed: true)
@@ -98,14 +53,12 @@ struct FlipNumberText: View {
 
     var body: some View {
         let chars = Array(text)
-        HStack(spacing: style.gap) {
+        HStack(spacing: 0) {
             ForEach(Array(chars.enumerated()), id: \.offset) { index, char in
                 if char.isNumber {
-                    FlipCardDigit(digit: String(char), style: style,
-                                  delay: Double(chars.count - index) * 0.02)
-                } else if char == "." || char == "," {
-                    Text(String(char))
-                        .offset(y: style.punctuationDrop)
+                    FlipDigit(digit: String(char),
+                              lift: lift,
+                              delay: Double(chars.count - index) * 0.012)
                 } else {
                     Text(String(char))
                 }
@@ -116,111 +69,51 @@ struct FlipNumberText: View {
     }
 }
 
-private struct FlipCardDigit: View {
+private struct FlipDigit: View {
     let digit: String
-    let style: FlipCardStyle
+    let lift: CGFloat
     let delay: Double
 
     @State private var last: String
-    @State private var from: String
-    @State private var to: String
+    @State private var previous: String
+    @State private var direction: CGFloat = 1
     @State private var progress: CGFloat = 1
 
-    init(digit: String, style: FlipCardStyle, delay: Double) {
+    init(digit: String, lift: CGFloat, delay: Double) {
         self.digit = digit
-        self.style = style
+        self.lift = lift
         self.delay = delay
         _last = State(initialValue: digit)
-        _from = State(initialValue: digit)
-        _to = State(initialValue: digit)
+        _previous = State(initialValue: digit)
     }
 
     var body: some View {
-        let h = style.height
-        let topAngle = -90 * min(1, progress * 2)
-        let bottomAngle = 90 * (1 - max(0, (progress - 0.5) * 2))
-
         ZStack {
-            VStack(spacing: 0) {
-                FlipHalf(digit: to, isTop: true, style: style)
-                FlipHalf(digit: from, isTop: false, style: style)
+            Text("0").opacity(0)
+            if progress < 1 {
+                Text(previous)
+                    .offset(y: -direction * lift * progress)
+                    .opacity(1 - progress)
+                    .blur(radius: 0.4 * progress)
             }
-            .frame(width: style.width, height: h)
-
-            if progress < 0.5 {
-                FlipHalf(digit: from, isTop: true, style: style)
-                    .offset(y: -h / 4)
-                    .rotation3DEffect(.degrees(topAngle),
-                                      axis: (x: 1, y: 0, z: 0),
-                                      anchor: .bottom,
-                                      perspective: 0.55)
-                    .overlay(
-                        LinearGradient(colors: [.clear, .black.opacity(0.22)],
-                                       startPoint: .top, endPoint: .bottom)
-                    )
-                    .zIndex(2)
-            }
-
-            if progress >= 0.5 {
-                FlipHalf(digit: to, isTop: false, style: style)
-                    .offset(y: h / 4)
-                    .rotation3DEffect(.degrees(bottomAngle),
-                                      axis: (x: 1, y: 0, z: 0),
-                                      anchor: .top,
-                                      perspective: 0.55)
-                    .overlay(
-                        LinearGradient(colors: [.black.opacity(0.22), .clear],
-                                       startPoint: .top, endPoint: .bottom)
-                    )
-                    .zIndex(2)
-            }
-
-            Rectangle()
-                .fill(Color.black.opacity(0.38))
-                .frame(width: style.width, height: 0.6)
-                .zIndex(3)
+            Text(digit)
+                .offset(y: direction * lift * (1 - progress))
+                .opacity(progress)
+                .blur(radius: 0.4 * (1 - progress))
         }
-        .frame(width: style.width, height: h)
         .onAppear {
             last = digit
-            from = digit
-            to = digit
+            previous = digit
         }
         .onChange(of: digit) { newDigit in
             guard newDigit != last else { return }
-            from = last
-            to = newDigit
+            previous = last
+            direction = newDigit > last ? 1 : -1
             last = newDigit
             progress = 0
-            withAnimation(.easeInOut(duration: 0.52).delay(delay)) {
+            withAnimation(.spring(response: 0.36, dampingFraction: 0.82).delay(delay)) {
                 progress = 1
             }
         }
-    }
-}
-
-private struct FlipHalf: View {
-    let digit: String
-    let isTop: Bool
-    let style: FlipCardStyle
-
-    var body: some View {
-        let h = style.height
-        ZStack {
-            // Opaque card base: a semi-transparent flap would let the old digit
-            // behind it show through and produce a double image.
-            RoundedRectangle(cornerRadius: style.corner, style: .continuous)
-                .fill(Color(hex: 0x141518))
-            RoundedRectangle(cornerRadius: style.corner, style: .continuous)
-                .fill(Color.white.opacity(0.035))
-            RoundedRectangle(cornerRadius: style.corner, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.075), lineWidth: 0.6)
-            Text(digit)
-                .frame(width: style.width, height: h)
-        }
-        .frame(width: style.width, height: h)
-        .offset(y: isTop ? 0 : -h / 2)
-        .frame(width: style.width, height: h / 2, alignment: .top)
-        .clipped()
     }
 }

@@ -181,13 +181,13 @@ struct ExpandedWidgetView: View {
                 Text("总权益")
                     .font(.system(size: 10.5))
                     .foregroundColor(Theme.sub)
-                HStack(alignment: .center, spacing: 4) {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
                     if model.settings.privacyMode {
                         Text("••••")
                             .font(.system(size: 26, weight: .semibold, design: .rounded).monospacedDigit())
                             .foregroundColor(Theme.text)
                     } else if let account = model.portfolio?.account {
-                        FlipNumberText(value: account.equity, style: .hero)
+                        MorphNumberText(value: account.equity, lift: 3)
                             .font(.system(size: 27, weight: .semibold, design: .rounded).monospacedDigit())
                             .foregroundColor(Theme.text)
                             .minimumScaleFactor(0.72)
@@ -206,14 +206,14 @@ struct ExpandedWidgetView: View {
                 Text("浮动盈亏")
                     .font(.system(size: 10.5))
                     .foregroundColor(Theme.sub)
-                HStack(alignment: .center, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
                     if model.settings.privacyMode {
                         Text("••••")
                             .font(.system(size: 18, weight: .semibold, design: .rounded).monospacedDigit())
                             .foregroundColor(pnlColor)
                             .frame(width: 94, alignment: .trailing)
                     } else if let account = model.portfolio?.account {
-                        FlipNumberText(value: account.unrealizedPnL, signed: true, style: .pnl)
+                        MorphNumberText(value: account.unrealizedPnL, signed: true, lift: 2.5)
                             .font(.system(size: 18, weight: .semibold, design: .rounded).monospacedDigit())
                             .foregroundColor(pnlColor)
                             .minimumScaleFactor(0.78)
@@ -450,7 +450,7 @@ struct CompactWidgetView: View {
                             .font(.system(size: 13.5, weight: .semibold, design: .rounded).monospacedDigit())
                             .foregroundColor(pnlColor)
                     } else if let account {
-                        FlipNumberText(value: account.unrealizedPnL, signed: true, style: .compact)
+                        MorphNumberText(value: account.unrealizedPnL, signed: true, lift: 1.5)
                             .font(.system(size: 13.5, weight: .semibold, design: .rounded).monospacedDigit())
                             .foregroundColor(pnlColor)
                         AnimatedPercentText(value: account.pnlPct)
