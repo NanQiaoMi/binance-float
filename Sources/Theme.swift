@@ -17,8 +17,9 @@ enum Theme {
 }
 
 enum Motion {
-    static let number = Animation.spring(response: 0.42, dampingFraction: 0.86)
-    static let quickNumber = Animation.spring(response: 0.32, dampingFraction: 0.9)
+    static let number = Animation.easeOut(duration: 0.32)
+    static let heroNumber = Animation.easeOut(duration: 0.32)
+    static let quietNumber = Animation.easeOut(duration: 0.16)
     static let chip = Animation.spring(response: 0.32, dampingFraction: 0.88)
     static let chart = Animation.easeInOut(duration: 0.5)
     static let hover = Animation.easeOut(duration: 0.14)
