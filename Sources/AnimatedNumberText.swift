@@ -45,6 +45,7 @@ struct MorphNumberText: View {
     var decimals: Int = 2
     var signed: Bool = false
     var lift: CGFloat = 2.5
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var text: String {
         signed ? Fmt.money(value, decimals: decimals, signed: true)
@@ -52,20 +53,28 @@ struct MorphNumberText: View {
     }
 
     var body: some View {
-        let chars = Array(text)
-        HStack(spacing: 0) {
-            ForEach(Array(chars.enumerated()), id: \.offset) { index, char in
-                if char.isNumber {
-                    FlipDigit(digit: String(char),
-                              lift: lift,
-                              delay: Double(chars.count - index) * 0.012)
-                } else {
-                    Text(String(char))
+        if reduceMotion {
+            Text(text)
+                .contentTransition(.opacity)
+                .animation(Motion.quietNumber, value: value)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(text)
+        } else {
+            let chars = Array(text)
+            HStack(spacing: 0) {
+                ForEach(Array(chars.enumerated()), id: \.offset) { index, char in
+                    if char.isNumber {
+                        FlipDigit(digit: String(char),
+                                  lift: lift,
+                                  delay: Double(chars.count - index) * 0.012)
+                    } else {
+                        Text(String(char))
+                    }
                 }
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(text)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(text)
     }
 }
 

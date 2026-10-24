@@ -350,6 +350,7 @@ struct EquityChartCard: View {
     @State private var hoverX: CGFloat?
     @State private var reveal: CGFloat = 0
     @State private var dotPulse = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var metricNamespace
     @Namespace private var rangeNamespace
 
@@ -364,6 +365,8 @@ struct EquityChartCard: View {
             plot(data)
                 .frame(height: 122)
                 .padding(.top, 8)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(chartLabel(data))
             footer(data)
                 .frame(height: 12)
                 .padding(.top, 6)
@@ -378,10 +381,24 @@ struct EquityChartCard: View {
         .animation(.easeInOut(duration: 0.22), value: privacy)
         .onChange(of: privacy) { _ in hoverX = nil }
         .onAppear {
-            reveal = 0
-            withAnimation(.easeOut(duration: 0.65)) { reveal = 1 }
+            if reduceMotion {
+                reveal = 1
+            } else {
+                reveal = 0
+                withAnimation(.easeOut(duration: 0.65)) { reveal = 1 }
+            }
         }
-        .onChange(of: data?.series) { _ in pulseEndpoint() }
+        .onChange(of: data?.series) { _ in
+            if !reduceMotion { pulseEndpoint() }
+        }
+    }
+
+    private func chartLabel(_ data: ChartData?) -> String {
+        if privacy { return "隐私模式，曲线已隐藏" }
+        guard let data else { return "曲线正在积累数据" }
+        let current = ChartFormat.value(data.lastValue, metric: metric)
+        let delta = Fmt.money(data.delta, signed: true)
+        return "\(metric.label)曲线，\(range.title)，当前 \(current)，区间变化 \(delta)"
     }
 
     private func pulseEndpoint() {
@@ -407,7 +424,7 @@ struct EquityChartCard: View {
         HStack(spacing: 1) {
             ForEach(ChartMetric.allCases) { item in
                 Button {
-                    withAnimation(Motion.chip) {
+                    withAnimation(reduceMotion ? .linear(duration: 0.01) : Motion.chip) {
                         metricRaw = item.rawValue
                         hoverX = nil
                     }
@@ -439,7 +456,7 @@ struct EquityChartCard: View {
         HStack(spacing: 1) {
             ForEach(ChartRange.allCases) { item in
                 Button {
-                    withAnimation(Motion.chip) {
+                    withAnimation(reduceMotion ? .linear(duration: 0.01) : Motion.chip) {
                         rangeRaw = item.rawValue
                         hoverX = nil
                     }

@@ -201,6 +201,8 @@ struct ExpandedWidgetView: View {
                     }
                 }
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(heroEquityLabel)
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 4) {
                 Text("浮动盈亏")
@@ -233,9 +235,23 @@ struct ExpandedWidgetView: View {
                     }
                 }
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(heroPnLLabel)
         }
         .frame(height: 48)
         .animation(.easeInOut(duration: 0.3), value: pnlColor)
+    }
+
+    private var heroEquityLabel: String {
+        if model.settings.privacyMode { return "总权益已隐藏" }
+        guard let account = model.portfolio?.account else { return "总权益正在加载" }
+        return "总权益 \(Fmt.money(account.equity)) USDT"
+    }
+
+    private var heroPnLLabel: String {
+        if model.settings.privacyMode { return "浮动盈亏已隐藏" }
+        guard let account = model.portfolio?.account else { return "浮动盈亏正在加载" }
+        return "浮动盈亏 \(Fmt.money(account.unrealizedPnL, signed: true))，\(Fmt.pct(account.pnlPct))"
     }
 
     private var statsRow: some View {
@@ -277,6 +293,11 @@ struct ExpandedWidgetView: View {
                     .padding(.horizontal, 4)
                     .padding(.vertical, 1)
                     .background(Capsule().fill(Color.white.opacity(0.07)))
+                if positions.count > WidgetMetrics.maxRows {
+                    Text("还有 \(positions.count - WidgetMetrics.maxRows) 个")
+                        .font(.system(size: 8.5))
+                        .foregroundColor(Theme.dim)
+                }
                 Spacer()
                 if let portfolio = model.portfolio, !positions.isEmpty {
                     Text(model.settings.privacyMode ? "名义 ••••" : "名义 \(Fmt.compactMoney(portfolio.totalPositionNotional))")
@@ -610,6 +631,17 @@ struct PositionRow: View {
             }
         }
         .help(isTestnet ? position.symbol : "在浏览器中打开 \(position.symbol) 合约")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(rowAccessibilityLabel)
+        .accessibilityHint(isTestnet ? "模拟盘不可跳转" : "在浏览器中打开合约")
+        .accessibilityAddTraits(isTestnet ? [] : .isButton)
+    }
+
+    private var rowAccessibilityLabel: String {
+        if privacy { return "\(position.displaySymbol) 持仓，隐私模式已隐藏" }
+        let pnl = Fmt.money(position.unrealizedPnL, signed: true)
+        let roe = Fmt.roe(position.roe)
+        return "\(position.displaySymbol)，\(position.side.label) \(position.leverage)倍，数量 \(Fmt.qty(position.quantity))，开仓价 \(Fmt.price(position.entryPrice))，标记价 \(Fmt.price(position.markPrice))，浮动盈亏 \(pnl)，收益率 \(roe)"
     }
 
     private var liqColor: Color {
@@ -642,6 +674,7 @@ struct IconButton: View {
         .animation(.easeInOut(duration: 0.16), value: active)
         .onHover { hovered = $0 }
         .help(help)
+        .accessibilityLabel(help)
     }
 }
 

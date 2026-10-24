@@ -204,6 +204,14 @@
 4. 删除 `~/Library/LaunchAgents/com.mimi.binancefloat.plist`。
 5. 终端执行 `defaults delete com.mimi.binancefloat`。
 
+## 版本 2.2.0：Sprint A — 对比度、Reduce Motion、可访问性
+
+- 弱文字 `#6E6E73` → `#8A8A90`：9pt 小字在持仓卡底色上的对比度从 3.6:1 提升到 5.3:1。
+- 接入 Reduce Motion：主数字退化为 0.16s 淡入，图表不做 reveal/pulse，分段控件不做滑块位移动画。
+- VoiceOver：总权益/浮盈、每个持仓、图表摘要、顶部图标都有可朗读标签。
+- 持仓超过 8 个时显示“还有 N 个”，即使滚动条默认隐藏也不会漏看。
+- 动效冻结：主数字逐位滑动、次数字淡入；不再引入翻页牌或整串滚动。
+
 ## 版本 2.1.0：细节动效
 
 - 图表首次出现时从左到右绘制，面积与半调点阵同时淡入；终点圆点每次刷新轻微脉冲。
@@ -324,7 +332,7 @@ binance-float/
 ├── docs/                 截图
 ├── dist/
 │   ├── 币安仓位悬浮窗.app
-│   └── 币安仓位悬浮窗-v2.1.0.zip
+│   └── 币安仓位悬浮窗-v2.2.0.zip
 ├── build.sh
 └── README.md
 ```

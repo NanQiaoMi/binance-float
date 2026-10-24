@@ -8,7 +8,7 @@ enum Theme {
     static let stroke = Color.white.opacity(0.085)
     static let text = Color(hex: 0xF5F5F7)
     static let sub = Color(hex: 0xA1A1A6)
-    static let dim = Color(hex: 0x6E6E73)
+    static let dim = Color(hex: 0x8A8A90)
     static let green = Color(hex: 0x30D158)
     static let red = Color(hex: 0xFF453A)
     static let amber = Color(hex: 0xFFD60A)
