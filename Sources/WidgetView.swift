@@ -557,10 +557,11 @@ struct PositionRow: View {
     var body: some View {
         VStack(spacing: 2) {
             HStack(spacing: 5) {
-                Text(position.displaySymbol)
+                Text(shortSymbol)
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundColor(Theme.text)
                     .lineLimit(1)
+                    .truncationMode(.tail)
                 Text(position.side.label)
                     .font(.system(size: 8.5, weight: .bold))
                     .foregroundColor(position.side.color)
@@ -608,6 +609,7 @@ struct PositionRow: View {
                     .font(.system(size: 9.5, design: .monospaced))
                     .foregroundColor(Theme.sub)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.85)
                 Spacer(minLength: 6)
                 if position.liquidationPrice > 0, position.liquidationPrice < 1e12 {
                     Text(privacy ? "强平 ••••" : "强平 \(Fmt.price(position.liquidationPrice))")
@@ -635,6 +637,12 @@ struct PositionRow: View {
         .accessibilityLabel(rowAccessibilityLabel)
         .accessibilityHint(isTestnet ? "模拟盘不可跳转" : "在浏览器中打开合约")
         .accessibilityAddTraits(isTestnet ? [] : .isButton)
+    }
+
+    private var shortSymbol: String {
+        let symbol = position.displaySymbol
+        guard symbol.count > 9 else { return symbol }
+        return String(symbol.prefix(8)) + "…"
     }
 
     private var rowAccessibilityLabel: String {

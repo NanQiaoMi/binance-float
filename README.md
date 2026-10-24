@@ -204,6 +204,14 @@
 4. 删除 `~/Library/LaunchAgents/com.mimi.binancefloat.plist`。
 5. 终端执行 `defaults delete com.mimi.binancefloat`。
 
+## 版本 2.3.0：Sprint B — Calm 图表、长币种截断、隐私菜单
+
+- 设置 → 外观新增“图表半调点阵”开关，默认开启；关闭后只保留渐变与曲线，接近 Apple Stocks 的 Calm 观感。
+- 长币种名按字符截断（超过 9 字符时保留 8 位 + `…`），不再用固定 96pt 把方向和杠杆推到中间。
+- 价格行允许 0.85 缩放，长数量/价格不挤占强平价。
+- 菜单栏隐私模式：tooltip 和菜单摘要不再显示金额、浮盈或持仓数。
+- 主数字沿用等宽占位，3 秒刷新不推动 USDT；只有位数变化时才改变数字区宽度。
+
 ## 版本 2.2.0：Sprint A — 对比度、Reduce Motion、可访问性
 
 - 弱文字 `#6E6E73` → `#8A8A90`：9pt 小字在持仓卡底色上的对比度从 3.6:1 提升到 5.3:1。
@@ -332,7 +340,7 @@ binance-float/
 ├── docs/                 截图
 ├── dist/
 │   ├── 币安仓位悬浮窗.app
-│   └── 币安仓位悬浮窗-v2.2.0.zip
+│   └── 币安仓位悬浮窗-v2.3.0.zip
 ├── build.sh
 └── README.md
 ```

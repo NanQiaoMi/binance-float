@@ -347,6 +347,7 @@ struct EquityChartCard: View {
 
     @AppStorage("ChartRangeV1") private var rangeRaw = ChartRange.hour1.rawValue
     @AppStorage("ChartMetricV1") private var metricRaw = ChartMetric.pnl.rawValue
+    @AppStorage("ShowChartDotsV1") private var showChartDots = true
     @State private var hoverX: CGFloat?
     @State private var reveal: CGFloat = 0
     @State private var dotPulse = false
@@ -568,11 +569,13 @@ struct EquityChartCard: View {
                                      startPoint: .top, endPoint: .bottom))
                 .opacity(reveal)
 
-            ChartDotPatternShape(spacing: 4.0, radius: 0.7)
-                .fill(LinearGradient(colors: [color.opacity(0.30), color.opacity(0.055)],
-                                     startPoint: .top, endPoint: .bottom))
-                .mask(ChartAreaShape(series: data.series).fill(Color.white))
-                .opacity(reveal)
+            if showChartDots {
+                ChartDotPatternShape(spacing: 4.0, radius: 0.7)
+                    .fill(LinearGradient(colors: [color.opacity(0.30), color.opacity(0.055)],
+                                         startPoint: .top, endPoint: .bottom))
+                    .mask(ChartAreaShape(series: data.series).fill(Color.white))
+                    .opacity(reveal)
+            }
 
             ChartLineShape(series: data.series)
                 .trim(from: 0, to: reveal)

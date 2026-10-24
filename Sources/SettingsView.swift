@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 struct SettingsView: View {
     @ObservedObject var model: AppModel
     @State private var confirmClearHistory = false
+    @AppStorage("ShowChartDotsV1") private var showChartDots = true
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -180,6 +181,15 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("紧凑模式").font(.system(size: 11.5))
                         Text("只显示浮动盈亏，可随时展开").font(.system(size: 9.5)).foregroundColor(Theme.dim)
+                    }
+                }
+                .toggleStyle(.switch)
+                .controlSize(.small)
+
+                Toggle(isOn: $showChartDots) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("图表半调点阵").font(.system(size: 11.5))
+                        Text("关闭后只保留渐变与曲线，更接近 Apple Stocks 的平静观感").font(.system(size: 9.5)).foregroundColor(Theme.dim)
                     }
                 }
                 .toggleStyle(.switch)

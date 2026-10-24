@@ -92,7 +92,9 @@ final class StatusBarController: NSObject, NSMenuDelegate {
             .foregroundColor: color,
         ])
 
-        if let account = model.portfolio?.account {
+        if model.settings.privacyMode {
+            button.toolTip = "币安合约 · 隐私模式"
+        } else if let account = model.portfolio?.account {
             let positions = model.portfolio?.positions.count ?? 0
             let mode = model.settings.testnet ? "模拟盘" : "实盘"
             button.toolTip = String(format: "币安合约 %@ · 权益 %.2f USDT · 浮盈 %+.2f USDT · %d 个持仓",
@@ -109,7 +111,11 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         header.isEnabled = false
         menu.addItem(header)
 
-        if let portfolio = model.portfolio {
+        if model.settings.privacyMode {
+            let hidden = NSMenuItem(title: "隐私模式 · 金额已隐藏", action: nil, keyEquivalent: "")
+            hidden.isEnabled = false
+            menu.addItem(hidden)
+        } else if let portfolio = model.portfolio {
             let account = portfolio.account
             let summary = String(format: "权益 %.2f USDT · 浮盈 %+.2f", account.equity, account.unrealizedPnL)
             let summaryItem = NSMenuItem(title: summary, action: nil, keyEquivalent: "")
