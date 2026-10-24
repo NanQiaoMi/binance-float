@@ -187,7 +187,7 @@ struct ExpandedWidgetView: View {
                             .font(.system(size: 26, weight: .semibold, design: .rounded).monospacedDigit())
                             .foregroundColor(Theme.text)
                     } else if let account = model.portfolio?.account {
-                        AnimatedMoneyText(value: account.equity, roll: true)
+                        MorphNumberText(value: account.equity, lift: 3)
                             .font(.system(size: 27, weight: .semibold, design: .rounded).monospacedDigit())
                             .foregroundColor(Theme.text)
                             .minimumScaleFactor(0.72)
@@ -213,7 +213,7 @@ struct ExpandedWidgetView: View {
                             .foregroundColor(pnlColor)
                             .frame(width: 94, alignment: .trailing)
                     } else if let account = model.portfolio?.account {
-                        AnimatedMoneyText(value: account.unrealizedPnL, signed: true)
+                        MorphNumberText(value: account.unrealizedPnL, signed: true, lift: 2.5)
                             .font(.system(size: 18, weight: .semibold, design: .rounded).monospacedDigit())
                             .foregroundColor(pnlColor)
                             .minimumScaleFactor(0.78)
@@ -450,7 +450,7 @@ struct CompactWidgetView: View {
                             .font(.system(size: 13.5, weight: .semibold, design: .rounded).monospacedDigit())
                             .foregroundColor(pnlColor)
                     } else if let account {
-                        AnimatedMoneyText(value: account.unrealizedPnL, signed: true, roll: true)
+                        MorphNumberText(value: account.unrealizedPnL, signed: true, lift: 1.5)
                             .font(.system(size: 13.5, weight: .semibold, design: .rounded).monospacedDigit())
                             .foregroundColor(pnlColor)
                         AnimatedPercentText(value: account.pnlPct)
