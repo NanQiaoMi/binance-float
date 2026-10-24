@@ -273,16 +273,21 @@ struct ChartDotPatternShape: Shape {
 
     func path(in rect: CGRect) -> Path {
         var path = Path()
-        guard spacing > 0 else { return path }
+        guard spacing > 0, rect.height > 0 else { return path }
         var y = rect.minY + spacing * 0.5
+        var row = 0
         while y < rect.maxY {
-            var x = rect.minX + spacing * 0.5
+            // Offset every other row: a softer halftone instead of a screen-door grid.
+            let rowOffset = row % 2 == 0 ? 0 : spacing * 0.5
+            let progress = min(1, max(0, (y - rect.minY) / rect.height))
+            let r = radius * (1 - 0.25 * progress)
+            var x = rect.minX + spacing * 0.5 + rowOffset
             while x < rect.maxX {
-                path.addEllipse(in: CGRect(x: x - radius, y: y - radius,
-                                           width: radius * 2, height: radius * 2))
+                path.addEllipse(in: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2))
                 x += spacing
             }
             y += spacing
+            row += 1
         }
         return path
     }
@@ -341,7 +346,7 @@ struct EquityChartCard: View {
     @ObservedObject var model: AppModel
 
     @AppStorage("ChartRangeV1") private var rangeRaw = ChartRange.hour1.rawValue
-    @AppStorage("ChartMetricV1") private var metricRaw = ChartMetric.equity.rawValue
+    @AppStorage("ChartMetricV1") private var metricRaw = ChartMetric.pnl.rawValue
     @State private var hoverX: CGFloat?
     @Namespace private var metricNamespace
     @Namespace private var rangeNamespace

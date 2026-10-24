@@ -9,7 +9,7 @@ struct WidgetActions {
 enum WidgetMetrics {
     static let expandedWidth: CGFloat = 424
     static let compactWidth: CGFloat = 288
-    static let rowHeight: CGFloat = 46
+    static let rowHeight: CGFloat = 48
     static let maxRows = 8
     static let emptyHeight: CGFloat = 64
     static let compactHeight: CGFloat = 64
@@ -18,7 +18,7 @@ enum WidgetMetrics {
     static func contentHeight(count: Int, hasError: Bool, compact: Bool) -> CGFloat {
         if compact { return compactHeight }
         let list = count == 0 ? emptyHeight : CGFloat(min(count, maxRows)) * rowHeight
-        var height: CGFloat = 14 + 24 + 10 + 48 + 8 + 16 + 12 + chartHeight + 12 + 16 + 4 + list + 8 + 22 + 14
+        var height: CGFloat = 14 + 24 + 10 + 48 + 8 + 16 + 12 + chartHeight + 14 + 16 + 4 + list + 8 + 22 + 14
         if hasError { height += 44 }
         return height
     }
@@ -113,7 +113,7 @@ struct ExpandedWidgetView: View {
             statsRow.padding(.top, 8)
             EquityChartCard(model: model)
                 .padding(.top, 12)
-            positionsSection.padding(.top, 12)
+            positionsSection.padding(.top, 14)
             footer.padding(.top, 8)
         }
         .padding(.horizontal, 16)
@@ -161,9 +161,6 @@ struct ExpandedWidgetView: View {
                        help: model.settings.alwaysOnTop ? "取消置顶" : "始终置顶",
                        active: model.settings.alwaysOnTop) {
                 model.settings.alwaysOnTop.toggle()
-            }
-            IconButton(symbol: "arrow.clockwise", help: "立即刷新") {
-                Task { await model.refresh() }
             }
             IconButton(symbol: "gearshape", help: "设置") {
                 actions.openSettings()
@@ -331,14 +328,14 @@ struct ExpandedWidgetView: View {
         }
         .frame(height: positions.isEmpty ? WidgetMetrics.emptyHeight : CGFloat(min(positions.count, WidgetMetrics.maxRows)) * WidgetMetrics.rowHeight)
         .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color.white.opacity(0.028))
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color.white.opacity(0.026))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.055), lineWidth: 0.8)
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.052), lineWidth: 0.8)
         )
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private var emptyState: some View {
