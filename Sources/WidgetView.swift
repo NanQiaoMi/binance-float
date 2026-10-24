@@ -394,10 +394,17 @@ struct ExpandedWidgetView: View {
             if let portfolio = model.portfolio {
                 Text("\(portfolio.latencyMS) ms")
                     .font(.system(size: 9).monospacedDigit())
-                    .foregroundColor(Theme.dim)
+                    .foregroundColor(latencyColor)
             }
         }
         .frame(height: 22)
+    }
+
+    private var latencyColor: Color {
+        guard let latency = model.portfolio?.latencyMS else { return Theme.dim }
+        if latency >= 1000 { return Theme.red }
+        if latency >= 500 { return Theme.amber }
+        return Theme.dim
     }
 
     private var pnlColor: Color {
@@ -428,6 +435,13 @@ struct CompactWidgetView: View {
     let actions: WidgetActions
 
     private var account: AccountSnapshot? { model.portfolio?.account }
+    private var latencyColor: Color {
+        guard let latency = model.portfolio?.latencyMS else { return Theme.dim }
+        if latency >= 1000 { return Theme.red }
+        if latency >= 500 { return Theme.amber }
+        return Theme.dim
+    }
+
     private var pnlColor: Color {
         guard let account else { return Theme.dim }
         return account.unrealizedPnL >= 0 ? Theme.green : Theme.red

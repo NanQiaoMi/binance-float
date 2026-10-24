@@ -348,6 +348,8 @@ struct EquityChartCard: View {
     @AppStorage("ChartRangeV1") private var rangeRaw = ChartRange.hour1.rawValue
     @AppStorage("ChartMetricV1") private var metricRaw = ChartMetric.pnl.rawValue
     @State private var hoverX: CGFloat?
+    @State private var reveal: CGFloat = 0
+    @State private var dotPulse = false
     @Namespace private var metricNamespace
     @Namespace private var rangeNamespace
 
@@ -375,6 +377,18 @@ struct EquityChartCard: View {
         .animation(Motion.chart, value: data?.series)
         .animation(.easeInOut(duration: 0.22), value: privacy)
         .onChange(of: privacy) { _ in hoverX = nil }
+        .onAppear {
+            reveal = 0
+            withAnimation(.easeOut(duration: 0.65)) { reveal = 1 }
+        }
+        .onChange(of: data?.series) { _ in pulseEndpoint() }
+    }
+
+    private func pulseEndpoint() {
+        withAnimation(.easeOut(duration: 0.12)) { dotPulse = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            withAnimation(.easeInOut(duration: 0.30)) { dotPulse = false }
+        }
     }
 
     // MARK: Header
@@ -407,6 +421,7 @@ struct EquityChartCard: View {
                             if metric == item {
                                 Capsule()
                                     .fill(Color.white.opacity(0.13))
+                                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.06), lineWidth: 0.5))
                                     .matchedGeometryEffect(id: "metricThumb", in: metricNamespace)
                                     .shadow(color: .black.opacity(0.18), radius: 1.5, y: 0.5)
                             }
@@ -438,6 +453,7 @@ struct EquityChartCard: View {
                             if range == item {
                                 Capsule()
                                     .fill(Color.white.opacity(0.13))
+                                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.06), lineWidth: 0.5))
                                     .matchedGeometryEffect(id: "rangeThumb", in: rangeNamespace)
                                     .shadow(color: .black.opacity(0.18), radius: 1.5, y: 0.5)
                             }
@@ -528,21 +544,26 @@ struct EquityChartCard: View {
                 path.addLine(to: CGPoint(x: size.width - 2, y: baselineY))
             }
             .stroke(color.opacity(0.20), style: StrokeStyle(lineWidth: 0.7, dash: [3, 3]))
+            .opacity(0.35 + 0.65 * reveal)
 
             ChartAreaShape(series: data.series)
                 .fill(LinearGradient(colors: [color.opacity(0.18), color.opacity(0.01)],
                                      startPoint: .top, endPoint: .bottom))
+                .opacity(reveal)
 
             ChartDotPatternShape(spacing: 4.0, radius: 0.7)
                 .fill(LinearGradient(colors: [color.opacity(0.30), color.opacity(0.055)],
                                      startPoint: .top, endPoint: .bottom))
                 .mask(ChartAreaShape(series: data.series).fill(Color.white))
+                .opacity(reveal)
 
             ChartLineShape(series: data.series)
+                .trim(from: 0, to: reveal)
                 .stroke(color.opacity(0.10), style: StrokeStyle(lineWidth: 3.0, lineCap: .round, lineJoin: .round))
                 .blur(radius: 2.5)
 
             ChartLineShape(series: data.series)
+                .trim(from: 0, to: reveal)
                 .stroke(color, style: StrokeStyle(lineWidth: 2.0, lineCap: .round, lineJoin: .round))
 
             Circle()
@@ -550,6 +571,8 @@ struct EquityChartCard: View {
                 .frame(width: 6, height: 6)
                 .overlay(Circle().stroke(Color.white.opacity(0.9), lineWidth: 1))
                 .shadow(color: color.opacity(0.45), radius: 2.5)
+                .scaleEffect(dotPulse ? 1.45 : 1)
+                .opacity(reveal)
                 .position(x: endX, y: endY)
 
             if let hoverX {
@@ -584,9 +607,12 @@ struct EquityChartCard: View {
                 Text(ChartFormat.hover(sample.date, range: range))
                     .font(.system(size: 7.5))
                     .foregroundColor(Theme.sub)
-                Text("\(metric.label) \(ChartFormat.value(sample.value(metric), metric: metric))")
-                    .font(.system(size: 9, weight: .semibold).monospacedDigit())
-                    .foregroundColor(color)
+                HStack(spacing: 3) {
+                    Circle().fill(color).frame(width: 3, height: 3)
+                    Text("\(metric.label) \(ChartFormat.value(sample.value(metric), metric: metric))")
+                        .font(.system(size: 9, weight: .semibold).monospacedDigit())
+                        .foregroundColor(color)
+                }
             }
             .padding(.horizontal, 6)
             .padding(.vertical, 4)
@@ -698,7 +724,7 @@ struct MiniSparkline: View {
     var metric: ChartMetric = .pnl
 
     var body: some View {
-        GeometryReader { _ in
+        GeometryReader { geo in
             if let data = ChartData.build(history: history, range: .hour1, metric: metric) {
                 let color = data.isUp ? Theme.green : Theme.red
                 ZStack {
@@ -708,6 +734,14 @@ struct MiniSparkline: View {
                     ChartLineShape(series: data.series)
                         .stroke(color.opacity(0.95),
                                 style: StrokeStyle(lineWidth: 1.3, lineCap: .round, lineJoin: .round))
+                    if let last = ChartGeometry.points(data.series.values,
+                                                       in: CGRect(origin: .zero, size: geo.size)).last {
+                        Circle()
+                            .fill(color)
+                            .frame(width: 2.6, height: 2.6)
+                            .overlay(Circle().stroke(Color.white.opacity(0.6), lineWidth: 0.5))
+                            .position(last)
+                    }
                 }
                 .padding(.vertical, 2)
                 .animation(.easeInOut(duration: 0.5), value: data.series)
