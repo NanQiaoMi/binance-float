@@ -375,8 +375,13 @@ struct EquityChartCard: View {
         .padding(12)
         .frame(height: WidgetMetrics.chartHeight)
         .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                 .fill(Color.white.opacity(0.018))
+        )
+        .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.045), lineWidth: 0.8)
         )
         .animation(Motion.chart, value: data?.series)
         .animation(.easeInOut(duration: 0.22), value: privacy)
@@ -637,11 +642,11 @@ struct EquityChartCard: View {
             .padding(.horizontal, 6)
             .padding(.vertical, 4)
             .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                RoundedRectangle(cornerRadius: Radius.tooltip, style: .continuous)
                     .fill(Theme.glass.opacity(0.96))
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                RoundedRectangle(cornerRadius: Radius.tooltip, style: .continuous)
                     .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.8)
             )
             .position(x: tooltipX, y: 28)
@@ -685,7 +690,7 @@ struct EquityChartCard: View {
 
     private var privacyOverlay: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
+            RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
                 .fill(Theme.glass.opacity(0.45))
             HStack(spacing: 5) {
                 Image(systemName: "lock.fill").font(.system(size: 8.5))

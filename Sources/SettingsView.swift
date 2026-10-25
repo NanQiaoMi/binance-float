@@ -95,7 +95,7 @@ struct SettingsView: View {
     private var header: some View {
         HStack(spacing: 12) {
             ZStack {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: Radius.icon, style: .continuous)
                     .fill(LinearGradient(colors: [Color(hex: 0x1B3A2E), Color(hex: 0x0F1A16)],
                                          startPoint: .topLeading, endPoint: .bottomTrailing))
                 Image(systemName: "chart.line.uptrend.xyaxis")
@@ -103,7 +103,7 @@ struct SettingsView: View {
                     .foregroundColor(Theme.green)
             }
             .frame(width: 48, height: 48)
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.white.opacity(0.08)))
+            .overlay(RoundedRectangle(cornerRadius: Radius.icon, style: .continuous).strokeBorder(Color.white.opacity(0.08)))
 
             VStack(alignment: .leading, spacing: 3) {
                 Text("币安仓位悬浮窗")
@@ -416,11 +416,11 @@ struct SettingsCard<Content: View>: View {
         .padding(13)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                 .fill(Color.white.opacity(0.035))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                 .strokeBorder(Color.white.opacity(0.055), lineWidth: 0.8)
         )
     }

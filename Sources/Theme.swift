@@ -126,3 +126,17 @@ enum Fmt {
         return "\(Int(seconds / 3600)) 小时前"
     }
 }
+
+
+enum Radius {
+    /// Outer floating panel.
+    static let shell: CGFloat = 22
+    /// Chart / positions / settings section cards.
+    static let card: CGFloat = 14
+    /// Nested controls, retry panel, privacy overlay, tooltip.
+    static let control: CGFloat = 8
+    /// Small inline tags (side badge, retry chip).
+    static let tag: CGFloat = 4
+    static let tooltip: CGFloat = 8
+    static let icon: CGFloat = 12
+}

@@ -45,7 +45,7 @@ final class FloatingPanelController {
         hosting.frame = NSRect(origin: .zero, size: initialSize)
         hosting.autoresizingMask = [.width, .height]
         hosting.wantsLayer = true
-        hosting.layer?.cornerRadius = 22
+        hosting.layer?.cornerRadius = Radius.shell
         hosting.layer?.masksToBounds = true
         panel.contentView = hosting
 

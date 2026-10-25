@@ -206,6 +206,13 @@
 4. 删除 `~/Library/LaunchAgents/com.mimi.binancefloat.plist`。
 5. 终端执行 `defaults delete com.mimi.binancefloat`。
 
+## 版本 2.5.1：圆角体系
+
+- 统一圆角：外框 22 / 卡片 14 / 内层控件与 tooltip 8 / 小标签 4。
+- 图表卡、持仓卡从 16 收到 14；图表卡补上 `clipShape` 与 0.8pt 发丝描边，和持仓卡同一质感。
+- 设置卡、设置页图标、卡片描边全部改为 `.continuous` 连续圆角；修正“填充 continuous、描边默认圆形”的轻微错位。
+- 行 hover 继续由持仓卡裁剪；tooltip / 隐私遮罩 / 错误条统一 8；方向标签 4。
+
 ## 版本 2.5.0：数字动效收敛
 
 - 方向改为按整个数值变化判断：上涨时 `9→0` 也向上进位，不再按单个数字大小反向走。
@@ -357,7 +364,7 @@ binance-float/
 ├── docs/                 截图
 ├── dist/
 │   ├── 币安仓位悬浮窗.app
-│   └── 币安仓位悬浮窗-v2.5.0.zip
+│   └── 币安仓位悬浮窗-v2.5.1.zip
 ├── build.sh
 └── README.md
 ```

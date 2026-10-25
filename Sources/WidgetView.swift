@@ -42,9 +42,9 @@ struct WidgetView: View {
         .frame(width: model.settings.compact ? WidgetMetrics.compactWidth : WidgetMetrics.expandedWidth,
                height: layoutHeight)
         .background(WidgetBackground(tint: model.settings.opacity))
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: Radius.shell, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
+            RoundedRectangle(cornerRadius: Radius.shell, style: .continuous)
                 .strokeBorder(
                     LinearGradient(colors: [Color.white.opacity(0.18), Color.white.opacity(0.045)],
                                    startPoint: .top, endPoint: .bottom),
@@ -368,14 +368,14 @@ struct ExpandedWidgetView: View {
         }
         .frame(height: positions.isEmpty ? WidgetMetrics.emptyHeight : CGFloat(min(positions.count, WidgetMetrics.maxRows)) * WidgetMetrics.rowHeight)
         .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                 .fill(Color.white.opacity(0.026))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                 .strokeBorder(Color.white.opacity(0.052), lineWidth: 0.8)
         )
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
     }
 
     private var emptyState: some View {
@@ -586,7 +586,7 @@ struct PositionRow: View {
                     .foregroundColor(position.side.color)
                     .padding(.horizontal, 4)
                     .padding(.vertical, 1)
-                    .background(RoundedRectangle(cornerRadius: 3).fill(position.side.color.opacity(0.14)))
+                    .background(RoundedRectangle(cornerRadius: Radius.tag).fill(position.side.color.opacity(0.14)))
                 if position.isolated {
                     Text("逐仓")
                         .font(.system(size: 8))
@@ -776,18 +776,18 @@ struct ErrorBanner: View {
                     .foregroundColor(Theme.text)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)
-                    .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.09)))
+                    .background(RoundedRectangle(cornerRadius: Radius.tag).fill(Color.white.opacity(0.09)))
             }
             .buttonStyle(.plain)
         }
         .padding(.horizontal, 9)
         .frame(height: 36)
         .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
                 .fill(Theme.red.opacity(0.10))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
                 .strokeBorder(Theme.red.opacity(0.18), lineWidth: 1)
         )
     }
