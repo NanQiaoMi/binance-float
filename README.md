@@ -206,6 +206,13 @@
 4. 删除 `~/Library/LaunchAgents/com.mimi.binancefloat.plist`。
 5. 终端执行 `defaults delete com.mimi.binancefloat`。
 
+## 版本 3.5.0：展开/收起动画覆盖系统 Reduce Motion
+
+- 根因：macOS 系统“减少动态效果”（Reduce Motion）开启时，之前的窗口/内容动画全部被降级为瞬时。
+- 新增 app 内“始终播放展开/收起动画”开关，默认开启；开启后展开/收起不受系统 Reduce Motion 影响。
+- 面板仍为 60fps 逐帧 0.30s；内容仍为 0.06s 淡出 → 0.30s 空玻璃 → 0.18s 淡入。
+- 数字/图表动画继续遵循系统设置；想全部播放可在系统设置里关闭 Reduce Motion。
+
 ## 版本 3.4.0：60fps 逐帧窗口动画
 
 - 窗口尺寸不再依赖 `NSAnimationContext`，改为 60fps `Timer` 逐帧 `setFrame`，0.30s 过渡真正可见。
@@ -428,7 +435,7 @@ binance-float/
 ├── docs/                 截图
 ├── dist/
 │   ├── 币安仓位悬浮窗.app
-│   └── 币安仓位悬浮窗-v3.4.0.zip
+│   └── 币安仓位悬浮窗-v3.5.0.zip
 ├── build.sh
 └── README.md
 ```

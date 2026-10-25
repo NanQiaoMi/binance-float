@@ -6,6 +6,7 @@ struct SettingsView: View {
     @ObservedObject var model: AppModel
     @State private var confirmClearHistory = false
     @AppStorage("ShowChartDotsV1") private var showChartDots = true
+    @AppStorage("AlwaysAnimateTransitions") private var alwaysAnimateTransitions = true
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -206,6 +207,15 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("紧凑模式").font(.system(size: 11.5))
                         Text("只显示浮动盈亏，可随时展开").font(.system(size: 9.5)).foregroundColor(Theme.dim)
+                    }
+                }
+                .toggleStyle(.switch)
+                .controlSize(.small)
+
+                Toggle(isOn: $alwaysAnimateTransitions) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("始终播放展开/收起动画").font(.system(size: 11.5))
+                        Text("系统开启“减少动态效果”时仍然播放").font(.system(size: 9.5)).foregroundColor(Theme.dim)
                     }
                 }
                 .toggleStyle(.switch)

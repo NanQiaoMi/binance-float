@@ -27,7 +27,7 @@ enum WidgetMetrics {
 struct WidgetView: View {
     @ObservedObject var model: AppModel
     let actions: WidgetActions
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("AlwaysAnimateTransitions") private var alwaysAnimateTransitions = true
     @State private var contentVisible = true
 
     var body: some View {
@@ -47,7 +47,7 @@ struct WidgetView: View {
         }
         .opacity(contentVisible ? 1 : 0)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .animation(reduceMotion ? .linear(duration: 0.01) : Motion.panel, value: model.settings.compact)
+        .animation(alwaysAnimateTransitions ? Motion.panel : .linear(duration: 0.01), value: model.settings.compact)
         .background(WidgetBackground(tint: model.settings.opacity, accent: accent))
         .clipShape(RoundedRectangle(cornerRadius: Radius.shell, style: .continuous))
         .overlay(
@@ -64,7 +64,7 @@ struct WidgetView: View {
         }
         .preferredColorScheme(.light)
         .onChange(of: model.settings.compact) { _ in
-            guard !reduceMotion else {
+            guard alwaysAnimateTransitions else {
                 contentVisible = true
                 return
             }

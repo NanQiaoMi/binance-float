@@ -99,8 +99,8 @@ final class FloatingPanelController {
     private func animateResize(to target: NSRect) {
         resizeTimer?.invalidate()
         let from = panel.frame
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        let duration: CFTimeInterval = reduceMotion ? 0 : 0.30
+        let alwaysAnimate = UserDefaults.standard.object(forKey: "AlwaysAnimateTransitions") as? Bool ?? true
+        let duration: CFTimeInterval = alwaysAnimate ? 0.30 : 0
         isApplyingFrame = true
         if duration <= 0 {
             panel.setFrame(target, display: true)
