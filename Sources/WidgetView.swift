@@ -28,6 +28,7 @@ struct WidgetView: View {
     @ObservedObject var model: AppModel
     let actions: WidgetActions
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var contentVisible = true
 
     var body: some View {
         let accent: Color = {
@@ -50,10 +51,13 @@ struct WidgetView: View {
                     ))
             }
         }
+        .opacity(contentVisible ? 1 : 0)
+        .scaleEffect(contentVisible ? 1 : 0.99, anchor: .topTrailing)
+        .offset(y: contentVisible ? 0 : 6)
         .animation(reduceMotion ? .linear(duration: 0.01) : Motion.panel, value: model.settings.compact)
         .frame(width: model.settings.compact ? WidgetMetrics.compactWidth : WidgetMetrics.expandedWidth,
                height: layoutHeight)
-        .animation(reduceMotion ? .linear(duration: 0.01) : .easeInOut(duration: 0.26), value: layoutHeight)
+        .animation(reduceMotion ? .linear(duration: 0.01) : .easeInOut(duration: 0.30), value: layoutHeight)
         .background(WidgetBackground(tint: model.settings.opacity, accent: accent))
         .clipShape(RoundedRectangle(cornerRadius: Radius.shell, style: .continuous))
         .overlay(
@@ -69,6 +73,23 @@ struct WidgetView: View {
                 .frame(height: 10)
         }
         .preferredColorScheme(.light)
+        .onChange(of: model.settings.compact) { _ in
+            guard !reduceMotion else {
+                contentVisible = true
+                return
+            }
+            // Let the glass resize on an empty stage, then bring the new
+            // content in; this avoids stretching the compact/expanded content
+            // through a 288x64 -> 424x790 change.
+            withAnimation(.easeIn(duration: 0.06)) {
+                contentVisible = false
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.30) {
+                withAnimation(.easeOut(duration: 0.18)) {
+                    contentVisible = true
+                }
+            }
+        }
         .contextMenu {
             Button("立即刷新") { Task { await model.refresh() } }
             Button(model.settings.privacyMode ? "显示金额" : "隐藏金额") { model.togglePrivacy() }

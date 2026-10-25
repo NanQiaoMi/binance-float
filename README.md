@@ -206,6 +206,13 @@
 4. 删除 `~/Library/LaunchAgents/com.mimi.binancefloat.plist`。
 5. 终端执行 `defaults delete com.mimi.binancefloat`。
 
+## 版本 3.2.0：展开 / 收起过渡
+
+- 三段式过渡：内容 0.06s 淡出 → 窗口在空玻璃上完成 0.30s 尺寸过渡 → 新内容 0.18s 淡入。
+- 新内容带 6pt 上移 + 0.99→1 轻微缩放，锚定右上角；不再让紧凑内容和展开内容在尺寸变化中直接对切。
+- Reduce Motion 下三段合并为瞬时切换。
+- 窗口、内容、高度仍使用同一 0.30s 曲线。
+
 ## 版本 3.1.0：流畅度与展开收起
 
 - 展开/收起：窗口与内容统一 0.26s `easeInEaseOut`，内容带 0.985 轻微缩放；窗口锚定右上角。
@@ -395,7 +402,7 @@ binance-float/
 ├── docs/                 截图
 ├── dist/
 │   ├── 币安仓位悬浮窗.app
-│   └── 币安仓位悬浮窗-v3.1.0.zip
+│   └── 币安仓位悬浮窗-v3.2.0.zip
 ├── build.sh
 └── README.md
 ```

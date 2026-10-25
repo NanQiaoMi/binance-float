@@ -172,7 +172,7 @@ final class FloatingPanelController {
         if animated {
             let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
             NSAnimationContext.runAnimationGroup { context in
-                context.duration = reduceMotion ? 0 : 0.26
+                context.duration = reduceMotion ? 0 : 0.30
                 context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
                 context.allowsImplicitAnimation = true
                 panel.animator().setFrame(frame, display: true)
