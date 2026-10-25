@@ -614,13 +614,19 @@ struct PositionRow: View {
                     .foregroundColor(Theme.dim)
                 Spacer(minLength: 4)
                 if series.count > 1 {
-                    PositionSparkline(prices: series, position: position)
+                    Group {
+                    PositionSparkline(prices: series, position: position, rangeLabel: rangeLabel)
                         .equatable()
+                        .id(rangeLabel)
+                        .transition(.opacity)
                         .frame(width: 62, height: 16)
                     Text(changeText)
                         .font(.system(size: 8, weight: .medium).monospacedDigit())
                         .foregroundColor((change ?? 0) >= 0 ? Theme.green : Theme.red)
+                        .contentTransition(.opacity)
                         .frame(width: 52, alignment: .trailing)
+                    }
+                    .animation(.easeInOut(duration: 0.30), value: rangeLabel)
                 }
                 if privacy {
                     Text("••••")

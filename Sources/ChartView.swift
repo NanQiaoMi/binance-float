@@ -1,6 +1,10 @@
 import SwiftUI
 
-enum ChartRange: String, CaseIterable, Identifiable {
+extension Notification.Name {
+    static let chartRangeChanged = Notification.Name("BNFChartRangeChanged")
+}
+
+enum ChartRange: String, CaseIterable, Identifiable, Hashable {
     case hour1 = "1h"
     case hour6 = "6h"
     case hour24 = "24h"
@@ -465,6 +469,7 @@ struct EquityChartCard: View {
                 Button {
                     withAnimation(reduceMotion ? .linear(duration: 0.01) : Motion.chip) {
                         rangeRaw = item.rawValue
+                        NotificationCenter.default.post(name: .chartRangeChanged, object: nil)
                         hoverX = nil
                     }
                 } label: {
@@ -792,9 +797,11 @@ private struct PositionSparkData {
 struct PositionSparkline: View, Equatable {
     let prices: [Double]
     let position: Position
+    let rangeLabel: String
 
     static func == (lhs: PositionSparkline, rhs: PositionSparkline) -> Bool {
         lhs.prices == rhs.prices
+            && lhs.rangeLabel == rhs.rangeLabel
             && lhs.position.entryPrice == rhs.position.entryPrice
             && lhs.position.side == rhs.position.side
             && lhs.position.leverage == rhs.position.leverage
@@ -877,5 +884,6 @@ private struct PositionSparklinePlot: View {
             }
         }
         .drawingGroup(opaque: false, colorMode: .nonLinear)
+        .animation(.easeInOut(duration: 0.35), value: series)
     }
 }

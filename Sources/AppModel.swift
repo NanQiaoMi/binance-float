@@ -45,6 +45,10 @@ final class AppModel: ObservableObject {
     private var positionSeriesUpdatedAt: [String: Date] = [:]
     private var positionSeriesTask: Task<Void, Never>?
     private var positionSeriesRange: ChartRange?
+    private var positionSeriesCache: [ChartRange: [String: [Double]]] = [:]
+    private var positionSeriesCacheAt: [ChartRange: Date] = [:]
+    private var positionSeriesGeneration = 0
+    private var chartRangeObserver: NSObjectProtocol?
 
     init() {
         var loaded = AppSettings.load()
@@ -115,6 +119,14 @@ final class AppModel: ObservableObject {
         ) { [weak self] _ in
             guard let self else { return }
             Task { @MainActor in await self.refresh() }
+        }
+        chartRangeObserver = NotificationCenter.default.addObserver(
+            forName: .chartRangeChanged, object: nil, queue: .main
+        ) { [weak self] _ in
+            guard let self else { return }
+            Task { @MainActor in
+                self.refreshPositionSeriesIfNeeded(force: true)
+            }
         }
         Task { await bootstrap() }
     }
@@ -208,23 +220,37 @@ final class AppModel: ObservableObject {
     }
 
     @MainActor
-    private func refreshPositionSeriesIfNeeded() {
+    private func refreshPositionSeriesIfNeeded(force: Bool = false) {
         let range = ChartRange(rawValue: UserDefaults.standard.string(forKey: "ChartRangeV1") ?? "") ?? .hour1
-        if positionSeriesRange != range {
+        let rangeChanged = positionSeriesRange != range
+        if rangeChanged {
             positionSeriesRange = range
             positionSeriesRangeLabel = range.title
-            positionSeries.removeAll()
-            positionSeriesUpdatedAt.removeAll()
+            if let cached = positionSeriesCache[range], !cached.isEmpty {
+                positionSeries = cached
+            }
         }
-        guard positionSeriesTask == nil, let positions = portfolio?.positions else { return }
+        guard let positions = portfolio?.positions else { return }
         let symbols = Set(positions.map(\.symbol))
         let now = Date()
+        let cacheAt = positionSeriesCacheAt[range]
+        let cacheFresh = cacheAt.map { now.timeIntervalSince($0) < 30 } ?? false
+        if !force, !rangeChanged, cacheFresh, symbols.allSatisfy({ positionSeries[$0] != nil }) {
+            return
+        }
         let stale = symbols.filter { symbol in
+            if force || rangeChanged { return true }
             guard let fetched = positionSeriesUpdatedAt[symbol] else { return true }
             return now.timeIntervalSince(fetched) > 60
         }
         guard !stale.isEmpty else { return }
+
+        positionSeriesTask?.cancel()
+        positionSeriesTask = nil
+        positionSeriesGeneration += 1
+        let generation = positionSeriesGeneration
         for symbol in stale { positionSeriesUpdatedAt[symbol] = now }
+
         let settings = self.settings
         let interval: String
         let limit: Int
@@ -250,10 +276,13 @@ final class AppModel: ObservableObject {
                     }
                 }
             }
+            guard let self, self.positionSeriesGeneration == generation else { return }
             if !collected.isEmpty {
-                self?.positionSeries.merge(collected) { _, new in new }
+                self.positionSeriesCache[range] = collected
+                self.positionSeriesCacheAt[range] = Date()
+                self.positionSeries.merge(collected) { _, new in new }
             }
-            self?.positionSeriesTask = nil
+            self.positionSeriesTask = nil
         }
     }
 

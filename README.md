@@ -206,6 +206,13 @@
 4. 删除 `~/Library/LaunchAgents/com.mimi.binancefloat.plist`。
 5. 终端执行 `defaults delete com.mimi.binancefloat`。
 
+## 版本 3.9.0：小图切换即时且有过渡
+
+- 主图区间按钮直接发通知，不再等下一次 3s 轮询；旧 K 线任务取消，新一代结果覆盖。
+- 按区间缓存 1H/6H/24H/7D；切回已加载过的区间立即出图。
+- 切换时保留旧图，等 19 个新 K 线一次性 batch 后替换，不再先清空导致空白。
+- 小图 0.30s 交叉淡入淡出 + `ChartSeries` 0.35s 插值；`24H/7D` 标签同步过渡。
+
 ## 版本 3.8.3：过渡固定收尾
 
 - 不再依赖 `CATransaction` completion：过渡后固定 0.30s 恢复内容，另有 0.8s 兜底。
@@ -506,7 +513,7 @@ binance-float/
 ├── docs/                 截图
 ├── dist/
 │   ├── 币安仓位悬浮窗.app
-│   └── 币安仓位悬浮窗-v3.8.3.zip
+│   └── 币安仓位悬浮窗-v3.9.0.zip
 ├── build.sh
 └── README.md
 ```
