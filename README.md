@@ -206,6 +206,12 @@
 4. 删除 `~/Library/LaunchAgents/com.mimi.binancefloat.plist`。
 5. 终端执行 `defaults delete com.mimi.binancefloat`。
 
+## 版本 3.5.1：CVDisplayLink 帧驱动
+
+- 窗口过渡从 `Timer(1/60)` 改为 `CVDisplayLink`，跟随屏幕刷新，避免主 RunLoop 合并造成“掉帧”观感。
+- 视觉、0.30s 时长、三段式、Reduce Motion 覆盖开关都不变。
+- 撤销 3.6.0 的关阴影 / `display:false` / 纯色背景实验。
+
 ## 版本 3.5.0：展开/收起动画覆盖系统 Reduce Motion
 
 - 根因：macOS 系统“减少动态效果”（Reduce Motion）开启时，之前的窗口/内容动画全部被降级为瞬时。
@@ -435,7 +441,7 @@ binance-float/
 ├── docs/                 截图
 ├── dist/
 │   ├── 币安仓位悬浮窗.app
-│   └── 币安仓位悬浮窗-v3.5.0.zip
+│   └── 币安仓位悬浮窗-v3.5.1.zip
 ├── build.sh
 └── README.md
 ```

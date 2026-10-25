@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import QuartzCore
+import CoreVideo
 import Combine
 
 final class FloatingPanel: NSPanel {
@@ -16,7 +17,12 @@ final class FloatingPanelController {
     private var moveObserver: NSObjectProtocol?
     private var screenObserver: NSObjectProtocol?
     private var isApplyingFrame = false
-    private var resizeTimer: Timer?
+    private var displayLink: CVDisplayLink?
+    private var isResizing = false
+    private var resizeFrom: NSRect = .zero
+    private var resizeTo: NSRect = .zero
+    private var resizeStart: CFTimeInterval = 0
+    private var resizeDuration: CFTimeInterval = 0
     private var hasPositioned = false
 
     var onOpenSettings: (() -> Void)?
@@ -88,7 +94,7 @@ final class FloatingPanelController {
     }
 
     deinit {
-        resizeTimer?.invalidate()
+        stopDisplayLink()
         if let moveObserver { NotificationCenter.default.removeObserver(moveObserver) }
         if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
     }
@@ -97,7 +103,7 @@ final class FloatingPanelController {
     /// the frame change into a single jump. Drive it frame by frame instead so
     /// the window, glass and content all share a visible 0.30s transition.
     private func animateResize(to target: NSRect) {
-        resizeTimer?.invalidate()
+        stopDisplayLink()
         let from = panel.frame
         let alwaysAnimate = UserDefaults.standard.object(forKey: "AlwaysAnimateTransitions") as? Bool ?? true
         let duration: CFTimeInterval = alwaysAnimate ? 0.30 : 0
@@ -108,27 +114,56 @@ final class FloatingPanelController {
             savePosition()
             return
         }
-        let start = CACurrentMediaTime()
-        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] timer in
-            guard let self else { timer.invalidate(); return }
-            let progress = min(1, (CACurrentMediaTime() - start) / duration)
-            let eased = progress * progress * (3 - 2 * progress)
-            let width = from.width + (target.width - from.width) * eased
-            let height = from.height + (target.height - from.height) * eased
-            let rect = NSRect(x: target.maxX - width,
-                              y: target.maxY - height,
-                              width: width,
-                              height: height)
-            self.panel.setFrame(rect, display: true)
-            if progress >= 1 {
-                timer.invalidate()
-                self.resizeTimer = nil
-                self.isApplyingFrame = false
-                self.savePosition()
-            }
+        resizeFrom = from
+        resizeTo = target
+        resizeStart = CACurrentMediaTime()
+        resizeDuration = duration
+        isResizing = true
+
+        var link: CVDisplayLink?
+        CVDisplayLinkCreateWithActiveCGDisplays(&link)
+        guard let link else {
+            isResizing = false
+            panel.setFrame(target, display: true)
+            isApplyingFrame = false
+            savePosition()
+            return
         }
-        RunLoop.main.add(timer, forMode: .common)
-        resizeTimer = timer
+        CVDisplayLinkSetOutputCallback(link, { _, _, _, _, _, context -> CVReturn in
+            guard let context else { return kCVReturnError }
+            let controller = Unmanaged<FloatingPanelController>.fromOpaque(context).takeUnretainedValue()
+            DispatchQueue.main.async { controller.stepResize() }
+            return kCVReturnSuccess
+        }, Unmanaged.passUnretained(self).toOpaque())
+        CVDisplayLinkStart(link)
+        displayLink = link
+    }
+
+    private func stepResize() {
+        guard isResizing else { return }
+        let progress = min(1, (CACurrentMediaTime() - resizeStart) / resizeDuration)
+        let eased = progress * progress * (3 - 2 * progress)
+        let width = resizeFrom.width + (resizeTo.width - resizeFrom.width) * eased
+        let height = resizeFrom.height + (resizeTo.height - resizeFrom.height) * eased
+        let rect = NSRect(x: resizeTo.maxX - width,
+                          y: resizeTo.maxY - height,
+                          width: width,
+                          height: height)
+        panel.setFrame(rect, display: true)
+        if progress >= 1 {
+            isResizing = false
+            stopDisplayLink()
+            panel.setFrame(resizeTo, display: true)
+            isApplyingFrame = false
+            savePosition()
+        }
+    }
+
+    private func stopDisplayLink() {
+        if let displayLink {
+            CVDisplayLinkStop(displayLink)
+            self.displayLink = nil
+        }
     }
 
     // MARK: - Visibility
