@@ -206,6 +206,11 @@
 4. 删除 `~/Library/LaunchAgents/com.mimi.binancefloat.plist`。
 5. 终端执行 `defaults delete com.mimi.binancefloat`。
 
+## 版本 3.8.2：修复过渡后内容空白
+
+- 过渡不再把 hosting 从层级移除，改为 `alpha = 0`；过渡完成或 0.8s 兜底时恢复，避免 `CATransaction` completion 不触发导致整窗空白。
+- 3.8.1 的性能修复保留：K 线结果一次性 merge、迷你图 `Equatable`、去掉小图点阵、移除行 transition/整体 animation、整段数字 opacity、主图点阵 `drawingGroup`、颗粒 300。
+
 ## 版本 3.8.1：卡顿与逐位动画修复
 
 - 持仓 K 线结果一次性 merge，避免 19 次字典更新触发 19 次全量重绘；行图不再一条条出现。
@@ -495,7 +500,7 @@ binance-float/
 ├── docs/                 截图
 ├── dist/
 │   ├── 币安仓位悬浮窗.app
-│   └── 币安仓位悬浮窗-v3.8.1.zip
+│   └── 币安仓位悬浮窗-v3.8.2.zip
 ├── build.sh
 └── README.md
 ```

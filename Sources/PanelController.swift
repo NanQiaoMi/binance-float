@@ -18,6 +18,7 @@ final class FloatingPanelController {
     private var screenObserver: NSObjectProtocol?
     private var isApplyingFrame = false
     private var hasPositioned = false
+    private var resizeFallback: DispatchWorkItem?
 
     var onOpenSettings: (() -> Void)?
 
@@ -97,6 +98,7 @@ final class FloatingPanelController {
     }
 
     deinit {
+        resizeFallback?.cancel()
         if let moveObserver { NotificationCenter.default.removeObserver(moveObserver) }
         if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
     }
@@ -118,7 +120,7 @@ final class FloatingPanelController {
         let expanding = target.width > from.width || target.height > from.height
         isApplyingFrame = true
         panel.hasShadow = false
-        hosting.removeFromSuperview()
+        hosting.alphaValue = 0
         if expanding {
             panel.setFrame(target, display: true)
         }
@@ -159,23 +161,32 @@ final class FloatingPanelController {
         CATransaction.begin()
         CATransaction.setAnimationDuration(0.30)
         CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeInEaseOut))
+        resizeFallback?.cancel()
+        let fallback = DispatchWorkItem { [weak self] in
+            self?.finishResize(overlay: overlay, target: target, expanding: expanding)
+        }
+        resizeFallback = fallback
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: fallback)
         CATransaction.setCompletionBlock { [weak self] in
-            guard let self else { return }
-            overlay.removeFromSuperview()
-            self.containerView.addSubview(self.hosting)
-            self.hosting.frame = self.containerView.bounds
-            self.hosting.autoresizingMask = [.width, .height]
-            self.hosting.alphaValue = 1
-            self.panel.hasShadow = true
-            if !expanding {
-                self.panel.setFrame(target, display: true)
-            }
-            self.isApplyingFrame = false
-            self.model.isTransitioning = false
-            self.savePosition()
+            self?.finishResize(overlay: overlay, target: target, expanding: expanding)
         }
         glass.frame = newRect
         CATransaction.commit()
+    }
+
+    private func finishResize(overlay: NSView, target: NSRect, expanding: Bool) {
+        guard isApplyingFrame else { return }
+        resizeFallback?.cancel()
+        resizeFallback = nil
+        overlay.removeFromSuperview()
+        hosting.alphaValue = 1
+        panel.hasShadow = true
+        if !expanding {
+            panel.setFrame(target, display: true)
+        }
+        isApplyingFrame = false
+        model.isTransitioning = false
+        savePosition()
     }
 
     // MARK: - Visibility
