@@ -39,21 +39,13 @@ struct WidgetView: View {
         Group {
             if model.settings.compact {
                 CompactWidgetView(model: model, actions: actions)
-                    .transition(.asymmetric(
-                        insertion: .opacity.combined(with: .scale(scale: 0.985, anchor: .topTrailing)),
-                        removal: .opacity
-                    ))
+                    .transition(.opacity)
             } else {
                 ExpandedWidgetView(model: model, actions: actions)
-                    .transition(.asymmetric(
-                        insertion: .opacity.combined(with: .scale(scale: 0.985, anchor: .topTrailing)),
-                        removal: .opacity
-                    ))
+                    .transition(.opacity)
             }
         }
         .opacity(contentVisible ? 1 : 0)
-        .scaleEffect(contentVisible ? 1 : 0.99, anchor: .topTrailing)
-        .offset(y: contentVisible ? 0 : 6)
         .animation(reduceMotion ? .linear(duration: 0.01) : Motion.panel, value: model.settings.compact)
         .frame(width: model.settings.compact ? WidgetMetrics.compactWidth : WidgetMetrics.expandedWidth,
                height: layoutHeight)

@@ -206,6 +206,12 @@
 4. 删除 `~/Library/LaunchAgents/com.mimi.binancefloat.plist`。
 5. 终端执行 `defaults delete com.mimi.binancefloat`。
 
+## 版本 3.2.2：移除缩放位移
+
+- 展开/收起内容过渡改为纯 `opacity`，移除 0.99 `scaleEffect`、6pt `offset` 和 transition 里的 scale。
+- 图表半调点阵移除 `drawingGroup()`，避免栅格化后参与缩放产生点阵位移。
+- 三段式与 0.30s 窗口/玻璃同步动画保留；Reduce Motion 仍然瞬时。
+
 ## 版本 3.2.1：修复展开时玻璃先瞬间变小
 
 - 把 `WidgetView` 的 frame 动画移到 `.frame` 之后，与窗口共用同一条 0.30s `easeInEaseOut`。
@@ -408,7 +414,7 @@ binance-float/
 ├── docs/                 截图
 ├── dist/
 │   ├── 币安仓位悬浮窗.app
-│   └── 币安仓位悬浮窗-v3.2.1.zip
+│   └── 币安仓位悬浮窗-v3.2.2.zip
 ├── build.sh
 └── README.md
 ```

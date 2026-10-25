@@ -580,7 +580,6 @@ struct EquityChartCard: View {
                     .fill(LinearGradient(colors: [color.opacity(0.22), color.opacity(0.04)],
                                          startPoint: .top, endPoint: .bottom))
                     .mask(ChartAreaShape(series: data.series).fill(Color.white))
-                    .drawingGroup()
                     .opacity(reveal)
             }
 
