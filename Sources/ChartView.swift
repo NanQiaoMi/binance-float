@@ -778,3 +778,63 @@ struct MiniSparkline: View {
         .accessibilityHidden(true)
     }
 }
+
+
+// MARK: - Per-position mini chart
+
+struct PositionSparkline: View {
+    let prices: [Double]
+    let position: Position
+
+    var body: some View {
+        GeometryReader { geo in
+            let pnls = prices.map {
+                ($0 - position.entryPrice) * position.quantity * (position.side == .long ? 1 : -1)
+            }
+            if pnls.count > 1 {
+                let low = min(0, pnls.min() ?? 0)
+                let high = max(0, pnls.max() ?? 0)
+                let span = max(high - low, 0.000_001)
+                let series = ChartSeries(values: pnls.map { ($0 - low) / span })
+                let zero = (0 - low) / span
+                let color = position.pnlColor
+                let rect = CGRect(origin: .zero, size: geo.size)
+                ZStack {
+                    ChartDotPatternShape(spacing: 3.2, radius: 0.45)
+                        .fill(LinearGradient(colors: [color.opacity(0.22), color.opacity(0.03)],
+                                             startPoint: .top, endPoint: .bottom))
+                        .mask(ChartAreaShape(series: series))
+                    ChartAreaShape(series: series)
+                        .fill(LinearGradient(colors: [color.opacity(0.10), color.opacity(0.01)],
+                                             startPoint: .top, endPoint: .bottom))
+                    ChartLineShape(series: series)
+                        .stroke(color.opacity(0.9),
+                                style: StrokeStyle(lineWidth: 1.1, lineCap: .round, lineJoin: .round))
+                    Path { path in
+                        let y = rect.maxY - 4 - (rect.height - 8) * zero
+                        path.move(to: CGPoint(x: 2, y: y))
+                        path.addLine(to: CGPoint(x: rect.maxX - 2, y: y))
+                    }
+                    .stroke(Theme.dim.opacity(0.32),
+                            style: StrokeStyle(lineWidth: 0.5, dash: [2, 2]))
+                    if let last = ChartGeometry.points(series.values, in: rect).last {
+                        Circle()
+                            .fill(color)
+                            .frame(width: 2.4, height: 2.4)
+                            .overlay(Circle().stroke(Color.white.opacity(0.6), lineWidth: 0.4))
+                            .position(last)
+                    }
+                }
+                .animation(.easeInOut(duration: 0.4), value: series)
+            } else {
+                Rectangle()
+                    .fill(Theme.separator)
+                    .frame(height: 0.5)
+                    .frame(maxHeight: .infinity, alignment: .center)
+            }
+        }
+        .clipped()
+        .help("24 小时浮盈走势（按当前仓位估算）")
+        .accessibilityHidden(true)
+    }
+}

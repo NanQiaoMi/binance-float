@@ -16,6 +16,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var isTesting = false
     @Published private(set) var settingsWarning: String?
     @Published private(set) var history: [HistoryPoint] = []
+    @Published private(set) var positionSeries: [String: [Double]] = [:]
 
     @Published var isTransitioning = false
 
@@ -40,6 +41,8 @@ final class AppModel: ObservableObject {
     private var currentHistoryTestnet = false
     private var lastHistorySave: TimeInterval = 0
     private var lastHistoryCompact: TimeInterval = 0
+    private var positionSeriesUpdatedAt: [String: Date] = [:]
+    private var positionSeriesTask: Task<Void, Never>?
 
     init() {
         var loaded = AppSettings.load()
@@ -195,9 +198,33 @@ final class AppModel: ObservableObject {
             lastError = nil
             status = .live
             recordHistory(fresh)
+            refreshPositionSeriesIfNeeded()
         } catch {
             lastError = BinanceAPIError.friendlyNetwork(error)
             status = portfolio == nil ? .failed : .degraded
+        }
+    }
+
+    @MainActor
+    private func refreshPositionSeriesIfNeeded() {
+        guard positionSeriesTask == nil, let positions = portfolio?.positions else { return }
+        let symbols = Set(positions.map(\.symbol))
+        let now = Date()
+        let stale = symbols.filter { symbol in
+            guard let fetched = positionSeriesUpdatedAt[symbol] else { return true }
+            return now.timeIntervalSince(fetched) > 60
+        }
+        guard !stale.isEmpty else { return }
+        for symbol in stale { positionSeriesUpdatedAt[symbol] = now }
+        let settings = self.settings
+        positionSeriesTask = Task { @MainActor [weak self] in
+            let api = BinanceAPI(settings: settings)
+            for symbol in stale {
+                if let values = try? await api.markPriceKlines(symbol: symbol), values.count > 1 {
+                    self?.positionSeries[symbol] = values
+                }
+            }
+            self?.positionSeriesTask = nil
         }
     }
 

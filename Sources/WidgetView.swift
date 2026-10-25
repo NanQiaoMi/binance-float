@@ -9,7 +9,7 @@ struct WidgetActions {
 enum WidgetMetrics {
     static let expandedWidth: CGFloat = 424
     static let compactWidth: CGFloat = 288
-    static let rowHeight: CGFloat = 48
+    static let rowHeight: CGFloat = 58
     static let maxRows = 8
     static let emptyHeight: CGFloat = 64
     static let compactHeight: CGFloat = 64
@@ -344,6 +344,7 @@ struct ExpandedWidgetView: View {
                             ForEach(Array(positions.enumerated()), id: \.element.id) { index, position in
                                 let _ = index
                                 PositionRow(position: position,
+                                            series: model.positionSeries[position.symbol] ?? [],
                                             privacy: model.settings.privacyMode,
                                             isTestnet: model.settings.testnet,
                                             hovered: hoveredPositionID == position.id,
@@ -367,6 +368,11 @@ struct ExpandedWidgetView: View {
                         .animation(.easeInOut(duration: 0.28), value: positions.map(\.id))
                     }
                     .onAppear {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                            proxy.scrollTo("positions-top", anchor: .top)
+                        }
+                    }
+                    .onChange(of: positions.count) { _ in
                         DispatchQueue.main.async {
                             proxy.scrollTo("positions-top", anchor: .top)
                         }
@@ -578,6 +584,7 @@ struct CompactWidgetView: View {
 
 struct PositionRow: View {
     let position: Position
+    let series: [Double]
     let privacy: Bool
     let isTestnet: Bool
     let hovered: Bool
@@ -647,6 +654,11 @@ struct PositionRow: View {
                         .minimumScaleFactor(0.8)
                         .lineLimit(1)
                 }
+            }
+            if series.count > 1 {
+                PositionSparkline(prices: series, position: position)
+                    .frame(height: 12)
+                    .padding(.top, 1)
             }
         }
         .padding(.horizontal, 10)

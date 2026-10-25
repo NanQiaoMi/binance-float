@@ -206,6 +206,13 @@
 4. 删除 `~/Library/LaunchAgents/com.mimi.binancefloat.plist`。
 5. 终端执行 `defaults delete com.mimi.binancefloat`。
 
+## 版本 3.7.1：每个持仓的迷你走势
+
+- 每个持仓行新增 24h 浮盈迷你图：用该仓位 1h 标记价 K 线 × 当前数量/开仓价，绘制线、渐变面积、半调点阵、0 轴和最新点。
+- 公开 `/fapi/v1/markPriceKlines`，每 60s 拉取一次；19 个持仓串行，不参与 3s 账户轮询，不触碰任何下单接口。
+- 行高 48 → 58；列表首次出现/持仓数量变化时回到顶部。
+- 图表颜色跟随当前仓位盈亏（绿/红），与主图语言一致。
+
 ## 版本 3.6.5：先淡出，再出现
 
 - 点击后先 0.18s 淡出当前内容，随后才切换 compact、开始 0.30s 空玻璃 morph，最后 0.18s 淡入新内容。
@@ -466,7 +473,7 @@ binance-float/
 ├── docs/                 截图
 ├── dist/
 │   ├── 币安仓位悬浮窗.app
-│   └── 币安仓位悬浮窗-v3.6.5.zip
+│   └── 币安仓位悬浮窗-v3.7.1.zip
 ├── build.sh
 └── README.md
 ```

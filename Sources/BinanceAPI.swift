@@ -134,6 +134,37 @@ final class BinanceAPI {
         }
     }
 
+    /// Public mark-price klines, used for the per-position mini charts.
+    /// Read-only; no signature, no account data.
+    func markPriceKlines(symbol: String, interval: String = "1h", limit: Int = 24) async throws -> [Double] {
+        guard var components = URLComponents(
+            url: Self.baseURL(testnet: settings.testnet).appendingPathComponent("/fapi/v1/markPriceKlines"),
+            resolvingAgainstBaseURL: false
+        ) else {
+            throw BinanceAPIError(code: 0, status: 0, apiMessage: "无法构造 K 线 URL")
+        }
+        components.queryItems = [
+            URLQueryItem(name: "symbol", value: symbol),
+            URLQueryItem(name: "interval", value: interval),
+            URLQueryItem(name: "limit", value: String(limit)),
+        ]
+        guard let url = components.url else {
+            throw BinanceAPIError(code: 0, status: 0, apiMessage: "无法构造 K 线 URL")
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        let data = try await perform(request)
+        guard let rows = try JSONSerialization.jsonObject(with: data) as? [[Any]] else {
+            throw BinanceAPIError(code: 0, status: 200, apiMessage: "K 线数据格式异常")
+        }
+        return rows.compactMap { row in
+            guard row.count > 4 else { return nil }
+            if let value = row[4] as? String { return Double(value) }
+            if let value = row[4] as? NSNumber { return value.doubleValue }
+            return nil
+        }
+    }
+
     static func probe(pair: KeyPair, testnet: Bool, settings: AppSettings) async -> ProbeResult {
         let api = BinanceAPI(settings: settings)
         do {
