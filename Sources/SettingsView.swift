@@ -203,7 +203,10 @@ struct SettingsView: View {
                 .toggleStyle(.switch)
                 .controlSize(.small)
 
-                Toggle(isOn: $model.settings.compact) {
+                Toggle(isOn: Binding(
+                    get: { model.settings.compact },
+                    set: { _ in model.toggleCompact() }
+                )) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("紧凑模式").font(.system(size: 11.5))
                         Text("只显示浮动盈亏，可随时展开").font(.system(size: 9.5)).foregroundColor(Theme.dim)

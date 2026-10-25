@@ -110,6 +110,7 @@ final class FloatingPanelController {
         guard alwaysAnimate else {
             panel.setFrame(target, display: true)
             isApplyingFrame = false
+            model.isTransitioning = false
             savePosition()
             return
         }
@@ -170,6 +171,7 @@ final class FloatingPanelController {
                 self.panel.setFrame(target, display: true)
             }
             self.isApplyingFrame = false
+            self.model.isTransitioning = false
             self.savePosition()
         }
         glass.frame = newRect

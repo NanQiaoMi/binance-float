@@ -17,6 +17,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var settingsWarning: String?
     @Published private(set) var history: [HistoryPoint] = []
 
+    @Published var isTransitioning = false
+
     @Published var settings: AppSettings {
         didSet {
             guard started, oldValue != settings else { return }
@@ -414,7 +416,14 @@ final class AppModel: ObservableObject {
     // MARK: - Actions
 
     func toggleCompact() {
-        settings.compact.toggle()
+        guard !isTransitioning else { return }
+        isTransitioning = true
+        // Fade the current content out first, then let the panel change size
+        // and the glass morph; the panel controller clears this flag at the
+        // end so the new content only appears after the morph.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { [weak self] in
+            self?.settings.compact.toggle()
+        }
     }
 
     func togglePrivacy() {
