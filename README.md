@@ -206,6 +206,12 @@
 4. 删除 `~/Library/LaunchAgents/com.mimi.binancefloat.plist`。
 5. 终端执行 `defaults delete com.mimi.binancefloat`。
 
+## 版本 3.9.1：去掉每秒刷新与点阵重建
+
+- 移除状态栏 `TimelineView(.periodic(by: 1))`，改由 3s 账户刷新驱动；sample 中常驻 CVDisplayLink 消失，空闲 CPU 从约 12.5% 降到 0%。
+- 主图点阵 Path 按尺寸缓存，3s 刷新不再重建约 3k 个圆点。
+- 小图去掉 `drawingGroup`，减少 8 个离屏纹理；背景颗粒 300 → 220。
+
 ## 版本 3.9.0：小图切换即时且有过渡
 
 - 主图区间按钮直接发通知，不再等下一次 3s 轮询；旧 K 线任务取消，新一代结果覆盖。
@@ -513,7 +519,7 @@ binance-float/
 ├── docs/                 截图
 ├── dist/
 │   ├── 币安仓位悬浮窗.app
-│   └── 币安仓位悬浮窗-v3.9.0.zip
+│   └── 币安仓位悬浮窗-v3.9.1.zip
 ├── build.sh
 └── README.md
 ```

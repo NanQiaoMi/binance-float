@@ -275,7 +275,13 @@ struct ChartDotPatternShape: Shape {
     var spacing: CGFloat = 4.0
     var radius: CGFloat = 0.7
 
+    // The pattern only depends on size/spacing/radius; rebuilding ~3k dots on
+    // every 3s portfolio publish is avoidable.
+    private static var pathCache: [String: Path] = [:]
+
     func path(in rect: CGRect) -> Path {
+        let key = "\(Int(rect.width.rounded()))x\(Int(rect.height.rounded())):\(spacing):\(radius)"
+        if let cached = Self.pathCache[key] { return cached }
         var path = Path()
         guard spacing > 0, rect.height > 0 else { return path }
         var y = rect.minY + spacing * 0.5
@@ -293,6 +299,7 @@ struct ChartDotPatternShape: Shape {
             y += spacing
             row += 1
         }
+        Self.pathCache[key] = path
         return path
     }
 }
@@ -883,7 +890,6 @@ private struct PositionSparklinePlot: View {
                     .position(last)
             }
         }
-        .drawingGroup(opaque: false, colorMode: .nonLinear)
         .animation(.easeInOut(duration: 0.35), value: series)
     }
 }

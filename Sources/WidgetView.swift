@@ -289,12 +289,10 @@ struct ExpandedWidgetView: View {
                      color: riskColor, privacy: model.settings.privacyMode)
                 .frame(width: 95, alignment: .leading)
             Spacer(minLength: 4)
-            TimelineView(.periodic(from: .now, by: 1)) { _ in
-                Text(updateAgeText)
-                    .font(.system(size: 9.5).monospacedDigit())
-                    .foregroundColor(Theme.dim)
-                    .frame(width: 54, alignment: .trailing)
-            }
+            Text(updateAgeText)
+                .font(.system(size: 9.5).monospacedDigit())
+                .foregroundColor(Theme.dim)
+                .frame(width: 54, alignment: .trailing)
         }
         .frame(height: 16)
         .help("可用 + 占用 ≈ 权益；占用包含持仓与挂单保证金。风险率 = 维持保证金 ÷ 权益。")
@@ -873,7 +871,7 @@ private struct GrainOverlay: View {
     var body: some View {
         Canvas { context, size in
             var rng = SeededGenerator(seed: 0x9E3779B9)
-            for _ in 0..<300 {
+            for _ in 0..<220 {
                 let x = CGFloat.random(in: 0...max(1, size.width), using: &rng)
                 let y = CGFloat.random(in: 0...max(1, size.height), using: &rng)
                 let alpha = Double.random(in: 0.008...0.026, using: &rng)
