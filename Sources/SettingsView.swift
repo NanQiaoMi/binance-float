@@ -13,6 +13,7 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     header
                     dataCard
+                    dataProvenanceCard
                     historyCard
                     appearanceCard
                     networkCard
@@ -37,6 +38,30 @@ struct SettingsView: View {
             Button("清除", role: .destructive) { model.clearHistory() }
         } message: {
             Text("曲线将从下一次采样重新开始，已记录的历史无法恢复。")
+        }
+    }
+
+    private var dataProvenanceCard: some View {
+        SettingsCard(title: "数据口径") {
+            VStack(alignment: .leading, spacing: 8) {
+                provenance("合约权益", "钱包余额 + 未实现盈亏；不含现货、资金账户、理财。")
+                provenance("浮动盈亏", "仅当前持仓未实现盈亏；不含资金费、手续费、已实现盈亏。")
+                provenance("收益率", "浮动盈亏 ÷ 钱包余额，账户级；不是单个仓位的保证金收益率。")
+                provenance("价格与刷新", "使用标记价格；每 3 秒轮询，平台为实时推送。")
+                provenance("ROE", "按开仓名义 ÷ 杠杆估算；组合保证金账户可能与平台不同。")
+            }
+        }
+    }
+
+    private func provenance(_ title: String, _ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundColor(Theme.sub)
+            Text(text)
+                .font(.system(size: 9.5))
+                .foregroundColor(Theme.dim)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

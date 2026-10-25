@@ -178,9 +178,10 @@ struct ExpandedWidgetView: View {
     private var hero: some View {
         HStack(alignment: .bottom, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("总权益")
+                Text("合约权益")
                     .font(.system(size: 10.5))
                     .foregroundColor(Theme.sub)
+                    .help(equityHelp)
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     if model.settings.privacyMode {
                         Text("••••")
@@ -208,6 +209,7 @@ struct ExpandedWidgetView: View {
                 Text("浮动盈亏")
                     .font(.system(size: 10.5))
                     .foregroundColor(Theme.sub)
+                    .help(pnlHelp)
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     if model.settings.privacyMode {
                         Text("••••")
@@ -227,6 +229,7 @@ struct ExpandedWidgetView: View {
                             .frame(width: 54, alignment: .center)
                             .padding(.vertical, 2)
                             .background(Capsule().fill(pnlColor.opacity(0.13)))
+                            .help("浮动盈亏 ÷ 钱包余额，账户级收益率；不是单个仓位的 ROE。")
                     } else {
                         Text("——")
                             .font(.system(size: 18, weight: .semibold, design: .rounded))
@@ -242,10 +245,26 @@ struct ExpandedWidgetView: View {
         .animation(.easeInOut(duration: 0.3), value: pnlColor)
     }
 
+    private var equityHelp: String {
+        guard !model.settings.privacyMode,
+              let account = model.portfolio?.account else {
+            return "USDⓈ-M 合约权益 = 钱包余额 + 未实现盈亏；不含现货、资金账户、理财。"
+        }
+        return "USDⓈ-M 合约权益 \(Fmt.money(account.equity)) = 钱包余额 \(Fmt.money(account.walletBalance)) + 未实现盈亏 \(Fmt.money(account.unrealizedPnL))；不含现货、资金账户、理财。"
+    }
+
+    private var pnlHelp: String {
+        guard !model.settings.privacyMode,
+              let account = model.portfolio?.account else {
+            return "仅当前持仓未实现盈亏；不含资金费、手续费和已实现盈亏。"
+        }
+        return "仅当前持仓未实现盈亏 \(Fmt.money(account.unrealizedPnL, signed: true))；不含资金费、手续费和已实现盈亏。逐仓合计可能因精度差 0.0x。"
+    }
+
     private var heroEquityLabel: String {
-        if model.settings.privacyMode { return "总权益已隐藏" }
-        guard let account = model.portfolio?.account else { return "总权益正在加载" }
-        return "总权益 \(Fmt.money(account.equity)) USDT"
+        if model.settings.privacyMode { return "合约权益已隐藏" }
+        guard let account = model.portfolio?.account else { return "合约权益正在加载" }
+        return "合约权益 \(Fmt.money(account.equity)) USDT"
     }
 
     private var heroPnLLabel: String {
@@ -307,7 +326,7 @@ struct ExpandedWidgetView: View {
             }
             .frame(height: 16)
             .padding(.bottom, 4)
-            .help("浮盈单位为 USDT；收益率 ROE = 浮盈 ÷ 该仓位开仓保证金。强平价与标记价来自币安。")
+            .help("浮盈单位为 USDT；ROE 按开仓名义 ÷ 杠杆估算，组合保证金账户可能与平台不同；强平价与标记价来自币安。")
 
             listBody
         }
