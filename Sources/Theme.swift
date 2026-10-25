@@ -2,18 +2,30 @@ import SwiftUI
 
 enum Theme {
     // Apple's dark-mode system palette, tuned for a dark glass surface.
-    static let bg = Color(hex: 0x0A0B0D)
-    static let surface = Color(hex: 0x141416)
-    static let surfaceHi = Color(hex: 0x1C1C1E)
+    static let bg = Color(hex: 0x17181C)
+    static let bgDeep = Color(hex: 0x121317)
+    static let surface = Color(hex: 0x1B1C21)
+    static let surfaceHi = Color(hex: 0x23242A)
     static let stroke = Color.white.opacity(0.085)
-    static let text = Color(hex: 0xF5F5F7)
-    static let sub = Color(hex: 0xA1A1A6)
-    static let dim = Color(hex: 0x8A8A90)
+    static let text = Color(hex: 0xF4F4F7)
+    static let sub = Color(hex: 0xA8A8AF)
+    static let dim = Color(hex: 0x8C8C94)
     static let green = Color(hex: 0x30D158)
     static let red = Color(hex: 0xFF453A)
     static let amber = Color(hex: 0xFFD60A)
     static let blue = Color(hex: 0x0A84FF)
-    static let glass = Color(hex: 0x060709)
+    static let glass = Color(hex: 0x17181C)
+    static let tooltip = Color(hex: 0x23242A)
+    static let settingsBackground = Color(hex: 0x15161A)
+
+    static let cardFill = LinearGradient(
+        colors: [Color.white.opacity(0.048), Color.white.opacity(0.018)],
+        startPoint: .top, endPoint: .bottom
+    )
+    static let cardBorder = LinearGradient(
+        colors: [Color.white.opacity(0.095), Color.white.opacity(0.032)],
+        startPoint: .top, endPoint: .bottom
+    )
 }
 
 enum Motion {

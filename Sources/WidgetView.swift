@@ -46,7 +46,7 @@ struct WidgetView: View {
         .overlay(
             RoundedRectangle(cornerRadius: Radius.shell, style: .continuous)
                 .strokeBorder(
-                    LinearGradient(colors: [Color.white.opacity(0.18), Color.white.opacity(0.045)],
+                    LinearGradient(colors: [Color.white.opacity(0.24), Color.white.opacity(0.06), Color.white.opacity(0.028)],
                                    startPoint: .top, endPoint: .bottom),
                     lineWidth: 0.9
                 )
@@ -369,11 +369,11 @@ struct ExpandedWidgetView: View {
         .frame(height: positions.isEmpty ? WidgetMetrics.emptyHeight : CGFloat(min(positions.count, WidgetMetrics.maxRows)) * WidgetMetrics.rowHeight)
         .background(
             RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
-                .fill(Color.white.opacity(0.026))
+                .fill(Theme.cardFill)
         )
         .overlay(
             RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.052), lineWidth: 0.8)
+                .strokeBorder(Theme.cardBorder, lineWidth: 0.8)
         )
         .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
     }
@@ -641,7 +641,7 @@ struct PositionRow: View {
         }
         .padding(.horizontal, 10)
         .frame(height: WidgetMetrics.rowHeight)
-        .background(hovered ? Color.white.opacity(0.045) : Color.clear)
+        .background(hovered ? Color.white.opacity(0.052) : Color.clear)
         .animation(.easeOut(duration: 0.12), value: hovered)
         .contentShape(Rectangle())
         .onHover { onHover($0) }
@@ -799,11 +799,22 @@ struct WidgetBackground: View {
     var body: some View {
         ZStack {
             VisualEffectView(material: .hudWindow, blendingMode: .behindWindow)
-            Theme.glass.opacity(min(1, max(0, tint)))
-            LinearGradient(colors: [Color.white.opacity(0.06), Color.clear],
-                           startPoint: .top, endPoint: .center)
-            LinearGradient(colors: [Color.clear, Color.black.opacity(0.10)],
-                           startPoint: .center, endPoint: .bottom)
+            Theme.bg.opacity(min(1, max(0, tint)))
+            // Top ambient light: lifts the shell from flat black to graphite.
+            LinearGradient(stops: [
+                .init(color: Color.white.opacity(0.070), location: 0.00),
+                .init(color: Color.white.opacity(0.020), location: 0.18),
+                .init(color: Color.clear, location: 0.46),
+                .init(color: Color.black.opacity(0.15), location: 1.00)
+            ], startPoint: .top, endPoint: .bottom)
+            RadialGradient(colors: [Color.white.opacity(0.045), Color.clear],
+                           center: .topLeading, startRadius: 0, endRadius: 280)
+            VStack(spacing: 0) {
+                LinearGradient(colors: [Color.white.opacity(0.16), Color.white.opacity(0.02), Color.clear],
+                               startPoint: .leading, endPoint: .trailing)
+                    .frame(height: 0.8)
+                Spacer(minLength: 0)
+            }
         }
     }
 }

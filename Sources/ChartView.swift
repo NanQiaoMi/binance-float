@@ -376,12 +376,12 @@ struct EquityChartCard: View {
         .frame(height: WidgetMetrics.chartHeight)
         .background(
             RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
-                .fill(Color.white.opacity(0.018))
+                .fill(Theme.cardFill)
         )
         .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.045), lineWidth: 0.8)
+                .strokeBorder(Theme.cardBorder, lineWidth: 0.8)
         )
         .animation(Motion.chart, value: data?.series)
         .animation(.easeInOut(duration: 0.22), value: privacy)
@@ -643,7 +643,7 @@ struct EquityChartCard: View {
             .padding(.vertical, 4)
             .background(
                 RoundedRectangle(cornerRadius: Radius.tooltip, style: .continuous)
-                    .fill(Theme.glass.opacity(0.96))
+                    .fill(Theme.tooltip.opacity(0.98))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: Radius.tooltip, style: .continuous)
@@ -691,7 +691,7 @@ struct EquityChartCard: View {
     private var privacyOverlay: some View {
         ZStack {
             RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
-                .fill(Theme.glass.opacity(0.45))
+                .fill(Theme.tooltip.opacity(0.55))
             HStack(spacing: 5) {
                 Image(systemName: "lock.fill").font(.system(size: 8.5))
                 Text("隐私模式").font(.system(size: 9, weight: .medium))

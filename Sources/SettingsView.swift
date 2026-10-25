@@ -31,7 +31,7 @@ struct SettingsView: View {
             }
         }
         .frame(width: 468, height: 668)
-        .background(Color(hex: 0x0E0E10))
+        .background(Theme.settingsBackground)
         .preferredColorScheme(.dark)
         .alert("清除本地曲线记录？", isPresented: $confirmClearHistory) {
             Button("取消", role: .cancel) {}
@@ -417,11 +417,11 @@ struct SettingsCard<Content: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
-                .fill(Color.white.opacity(0.035))
+                .fill(Theme.cardFill)
         )
         .overlay(
             RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.055), lineWidth: 0.8)
+                .strokeBorder(Theme.cardBorder, lineWidth: 0.8)
         )
     }
 }
