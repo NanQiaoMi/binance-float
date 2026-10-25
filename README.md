@@ -1,4 +1,6 @@
-# 币安仓位悬浮窗（macOS）
+# 币安仓位悬浮窗
+
+> 消息渠道调研：广场/聊天没有官方只读 API；公告接口可用但未集成。见 [docs/message-channels.md](docs/message-channels.md)。（macOS）
 
 一个常驻桌面的币安 **USDⓈ-M 合约** 监控小窗。不用一直打开币安 App，就能随时看到账户权益、每个持仓、浮盈和收益率。
 
