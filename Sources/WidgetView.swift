@@ -189,7 +189,7 @@ struct ExpandedWidgetView: View {
                             .font(.system(size: 26, weight: .semibold, design: .rounded).monospacedDigit())
                             .foregroundColor(Theme.text)
                     } else if let account = model.portfolio?.account {
-                        MorphNumberText(value: account.equity, lift: 3)
+                        AnimatedMoneyText(value: account.equity)
                             .font(.system(size: 27, weight: .semibold, design: .rounded).monospacedDigit())
                             .foregroundColor(Theme.text)
                             .minimumScaleFactor(0.72)
@@ -218,7 +218,7 @@ struct ExpandedWidgetView: View {
                             .foregroundColor(pnlColor)
                             .frame(width: 94, alignment: .trailing)
                     } else if let account = model.portfolio?.account {
-                        MorphNumberText(value: account.unrealizedPnL, signed: true, lift: 2.5)
+                        AnimatedMoneyText(value: account.unrealizedPnL, signed: true)
                             .font(.system(size: 18, weight: .semibold, design: .rounded).monospacedDigit())
                             .foregroundColor(pnlColor)
                             .minimumScaleFactor(0.78)
@@ -356,7 +356,6 @@ struct ExpandedWidgetView: View {
                                                     hoveredPositionID = nil
                                                 }
                                             })
-                                    .transition(.opacity.combined(with: .move(edge: .top)))
                                 if index < positions.count - 1 {
                                     Rectangle()
                                         .fill(Theme.separator)
@@ -366,7 +365,6 @@ struct ExpandedWidgetView: View {
                             }
                         }
                         .id("positions-top")
-                        .animation(.easeInOut(duration: 0.28), value: positions.map(\.id))
                     }
                     .onAppear {
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
@@ -617,6 +615,7 @@ struct PositionRow: View {
                 Spacer(minLength: 4)
                 if series.count > 1 {
                     PositionSparkline(prices: series, position: position)
+                        .equatable()
                         .frame(width: 62, height: 16)
                     Text(changeText)
                         .font(.system(size: 8, weight: .medium).monospacedDigit())
@@ -868,7 +867,7 @@ private struct GrainOverlay: View {
     var body: some View {
         Canvas { context, size in
             var rng = SeededGenerator(seed: 0x9E3779B9)
-            for _ in 0..<600 {
+            for _ in 0..<300 {
                 let x = CGFloat.random(in: 0...max(1, size.width), using: &rng)
                 let y = CGFloat.random(in: 0...max(1, size.height), using: &rng)
                 let alpha = Double.random(in: 0.008...0.026, using: &rng)

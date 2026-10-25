@@ -235,6 +235,7 @@ final class AppModel: ObservableObject {
         case .day7: interval = "1h"; limit = 168
         }
         positionSeriesTask = Task { @MainActor [weak self] in
+            var collected: [String: [Double]] = [:]
             await withTaskGroup(of: (String, [Double]?).self) { group in
                 for symbol in stale {
                     group.addTask {
@@ -245,9 +246,12 @@ final class AppModel: ObservableObject {
                 }
                 for await (symbol, values) in group {
                     if let values, values.count > 1 {
-                        self?.positionSeries[symbol] = values
+                        collected[symbol] = values
                     }
                 }
+            }
+            if !collected.isEmpty {
+                self?.positionSeries.merge(collected) { _, new in new }
             }
             self?.positionSeriesTask = nil
         }

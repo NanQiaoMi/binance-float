@@ -206,6 +206,14 @@
 4. 删除 `~/Library/LaunchAgents/com.mimi.binancefloat.plist`。
 5. 终端执行 `defaults delete com.mimi.binancefloat`。
 
+## 版本 3.8.1：卡顿与逐位动画修复
+
+- 持仓 K 线结果一次性 merge，避免 19 次字典更新触发 19 次全量重绘；行图不再一条条出现。
+- `PositionSparkline` 改为 `Equatable`，行图只在 60s 新数据时重绘；去掉小图点阵，保留线/面积/0 轴/最新点。
+- 移除持仓列表的行 `transition` 和整体 `animation`，数据更新不再逐行滑入。
+- 主数字从逐位 `MorphNumberText` 改为整段 `AnimatedMoneyText`（opacity），不再逐位 cascade。
+- 主图点阵加 `drawingGroup()`；背景颗粒 600 → 300，降低 3s 刷新的每帧成本。
+
 ## 版本 3.8.0：持仓迷你图跟随区间 + 性能
 
 - 迷你图从整行宽缩成行中间 `62×16`，行高回到 48，面板回到 790，减少每行重绘面积。
@@ -487,7 +495,7 @@ binance-float/
 ├── docs/                 截图
 ├── dist/
 │   ├── 币安仓位悬浮窗.app
-│   └── 币安仓位悬浮窗-v3.8.0.zip
+│   └── 币安仓位悬浮窗-v3.8.1.zip
 ├── build.sh
 └── README.md
 ```

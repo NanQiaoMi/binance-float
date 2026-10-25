@@ -580,6 +580,7 @@ struct EquityChartCard: View {
                     .fill(LinearGradient(colors: [color.opacity(0.22), color.opacity(0.04)],
                                          startPoint: .top, endPoint: .bottom))
                     .mask(ChartAreaShape(series: data.series).fill(Color.white))
+                    .drawingGroup()
                     .opacity(reveal)
             }
 
@@ -788,9 +789,17 @@ private struct PositionSparkData {
     let zeroInRange: Bool
 }
 
-struct PositionSparkline: View {
+struct PositionSparkline: View, Equatable {
     let prices: [Double]
     let position: Position
+
+    static func == (lhs: PositionSparkline, rhs: PositionSparkline) -> Bool {
+        lhs.prices == rhs.prices
+            && lhs.position.entryPrice == rhs.position.entryPrice
+            && lhs.position.side == rhs.position.side
+            && lhs.position.leverage == rhs.position.leverage
+            && lhs.position.pnlColor == rhs.position.pnlColor
+    }
 
     var body: some View {
         GeometryReader { geo in
@@ -844,10 +853,6 @@ private struct PositionSparklinePlot: View {
 
     var body: some View {
         ZStack {
-            ChartDotPatternShape(spacing: 3.2, radius: 0.45)
-                .fill(LinearGradient(colors: [color.opacity(0.22), color.opacity(0.03)],
-                                     startPoint: .top, endPoint: .bottom))
-                .mask(ChartAreaShape(series: series))
             ChartAreaShape(series: series)
                 .fill(LinearGradient(colors: [color.opacity(0.10), color.opacity(0.01)],
                                      startPoint: .top, endPoint: .bottom))
