@@ -46,13 +46,8 @@ struct WidgetView: View {
             }
         }
         .opacity(contentVisible ? 1 : 0)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(reduceMotion ? .linear(duration: 0.01) : Motion.panel, value: model.settings.compact)
-        .frame(width: model.settings.compact ? WidgetMetrics.compactWidth : WidgetMetrics.expandedWidth,
-               height: layoutHeight)
-        // The frame must join the same animation as the window; otherwise the
-        // glass snaps to 288x64 while the panel is still shrinking.
-        .animation(reduceMotion ? .linear(duration: 0.01) : Motion.panel, value: model.settings.compact)
-        .animation(reduceMotion ? .linear(duration: 0.01) : .easeInOut(duration: 0.30), value: layoutHeight)
         .background(WidgetBackground(tint: model.settings.opacity, accent: accent))
         .clipShape(RoundedRectangle(cornerRadius: Radius.shell, style: .continuous))
         .overlay(
@@ -95,12 +90,6 @@ struct WidgetView: View {
             Divider()
             Button("退出") { model.quit() }
         }
-    }
-
-    private var layoutHeight: CGFloat {
-        let count = model.portfolio?.positions.count ?? 0
-        let hasError = model.status == .failed || model.status == .degraded
-        return WidgetMetrics.contentHeight(count: count, hasError: hasError, compact: model.settings.compact)
     }
 }
 
