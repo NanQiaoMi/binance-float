@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import QuartzCore
 import Combine
 
 final class FloatingPanel: NSPanel {
@@ -15,6 +16,7 @@ final class FloatingPanelController {
     private var moveObserver: NSObjectProtocol?
     private var screenObserver: NSObjectProtocol?
     private var isApplyingFrame = false
+    private var resizeTimer: Timer?
     private var hasPositioned = false
 
     var onOpenSettings: (() -> Void)?
@@ -86,8 +88,47 @@ final class FloatingPanelController {
     }
 
     deinit {
+        resizeTimer?.invalidate()
         if let moveObserver { NotificationCenter.default.removeObserver(moveObserver) }
         if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
+    }
+
+    /// NSAnimationContext on a borderless nonactivating panel often collapses
+    /// the frame change into a single jump. Drive it frame by frame instead so
+    /// the window, glass and content all share a visible 0.30s transition.
+    private func animateResize(to target: NSRect) {
+        resizeTimer?.invalidate()
+        let from = panel.frame
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let duration: CFTimeInterval = reduceMotion ? 0 : 0.30
+        isApplyingFrame = true
+        if duration <= 0 {
+            panel.setFrame(target, display: true)
+            isApplyingFrame = false
+            savePosition()
+            return
+        }
+        let start = CACurrentMediaTime()
+        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] timer in
+            guard let self else { timer.invalidate(); return }
+            let progress = min(1, (CACurrentMediaTime() - start) / duration)
+            let eased = progress * progress * (3 - 2 * progress)
+            let width = from.width + (target.width - from.width) * eased
+            let height = from.height + (target.height - from.height) * eased
+            let rect = NSRect(x: target.maxX - width,
+                              y: target.maxY - height,
+                              width: width,
+                              height: height)
+            self.panel.setFrame(rect, display: true)
+            if progress >= 1 {
+                timer.invalidate()
+                self.resizeTimer = nil
+                self.isApplyingFrame = false
+                self.savePosition()
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        resizeTimer = timer
     }
 
     // MARK: - Visibility
@@ -170,16 +211,7 @@ final class FloatingPanelController {
         frame = clamped(frame)
         isApplyingFrame = true
         if animated {
-            let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = reduceMotion ? 0 : 0.30
-                context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-                context.allowsImplicitAnimation = true
-                panel.animator().setFrame(frame, display: true)
-            } completionHandler: { [weak self] in
-                self?.isApplyingFrame = false
-                self?.savePosition()
-            }
+            animateResize(to: frame)
         } else {
             panel.setFrame(frame, display: true)
             isApplyingFrame = false

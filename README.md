@@ -206,6 +206,13 @@
 4. 删除 `~/Library/LaunchAgents/com.mimi.binancefloat.plist`。
 5. 终端执行 `defaults delete com.mimi.binancefloat`。
 
+## 版本 3.4.0：60fps 逐帧窗口动画
+
+- 窗口尺寸不再依赖 `NSAnimationContext`，改为 60fps `Timer` 逐帧 `setFrame`，0.30s 过渡真正可见。
+- 修复 `NSAnimationContext` 在 borderless 非激活 panel 上直接跳到终点、点击“完全跳跃”的问题。
+- 玻璃与内容跟随窗口；三段式过渡保留。
+- Reduce Motion 下仍为瞬时。
+
 ## 版本 3.3.0：窗口单驱动
 
 - `WidgetView` 根视图改为填满 hosting，不再用固定 `.frame` 做第二套尺寸动画。
@@ -421,7 +428,7 @@ binance-float/
 ├── docs/                 截图
 ├── dist/
 │   ├── 币安仓位悬浮窗.app
-│   └── 币安仓位悬浮窗-v3.3.0.zip
+│   └── 币安仓位悬浮窗-v3.4.0.zip
 ├── build.sh
 └── README.md
 ```
