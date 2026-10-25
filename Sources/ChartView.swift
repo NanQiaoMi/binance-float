@@ -871,6 +871,6 @@ private struct PositionSparklinePlot: View {
                     .position(last)
             }
         }
-        .animation(.easeInOut(duration: 0.4), value: series)
+        .drawingGroup(opaque: false, colorMode: .nonLinear)
     }
 }

@@ -17,6 +17,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var settingsWarning: String?
     @Published private(set) var history: [HistoryPoint] = []
     @Published private(set) var positionSeries: [String: [Double]] = [:]
+    @Published private(set) var positionSeriesRangeLabel = "1H"
 
     @Published var isTransitioning = false
 
@@ -43,6 +44,7 @@ final class AppModel: ObservableObject {
     private var lastHistoryCompact: TimeInterval = 0
     private var positionSeriesUpdatedAt: [String: Date] = [:]
     private var positionSeriesTask: Task<Void, Never>?
+    private var positionSeriesRange: ChartRange?
 
     init() {
         var loaded = AppSettings.load()
@@ -207,6 +209,13 @@ final class AppModel: ObservableObject {
 
     @MainActor
     private func refreshPositionSeriesIfNeeded() {
+        let range = ChartRange(rawValue: UserDefaults.standard.string(forKey: "ChartRangeV1") ?? "") ?? .hour1
+        if positionSeriesRange != range {
+            positionSeriesRange = range
+            positionSeriesRangeLabel = range.title
+            positionSeries.removeAll()
+            positionSeriesUpdatedAt.removeAll()
+        }
         guard positionSeriesTask == nil, let positions = portfolio?.positions else { return }
         let symbols = Set(positions.map(\.symbol))
         let now = Date()
@@ -217,12 +226,20 @@ final class AppModel: ObservableObject {
         guard !stale.isEmpty else { return }
         for symbol in stale { positionSeriesUpdatedAt[symbol] = now }
         let settings = self.settings
+        let interval: String
+        let limit: Int
+        switch range {
+        case .hour1: interval = "1m"; limit = 60
+        case .hour6: interval = "5m"; limit = 72
+        case .hour24: interval = "15m"; limit = 96
+        case .day7: interval = "1h"; limit = 168
+        }
         positionSeriesTask = Task { @MainActor [weak self] in
             await withTaskGroup(of: (String, [Double]?).self) { group in
                 for symbol in stale {
                     group.addTask {
                         let api = BinanceAPI(settings: settings)
-                        let values = try? await api.markPriceKlines(symbol: symbol)
+                        let values = try? await api.markPriceKlines(symbol: symbol, interval: interval, limit: limit)
                         return (symbol, values)
                     }
                 }

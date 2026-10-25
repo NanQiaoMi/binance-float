@@ -9,7 +9,7 @@ struct WidgetActions {
 enum WidgetMetrics {
     static let expandedWidth: CGFloat = 424
     static let compactWidth: CGFloat = 288
-    static let rowHeight: CGFloat = 58
+    static let rowHeight: CGFloat = 48
     static let maxRows = 8
     static let emptyHeight: CGFloat = 64
     static let compactHeight: CGFloat = 64
@@ -345,6 +345,7 @@ struct ExpandedWidgetView: View {
                                 let _ = index
                                 PositionRow(position: position,
                                             series: model.positionSeries[position.symbol] ?? [],
+                                            rangeLabel: model.positionSeriesRangeLabel,
                                             privacy: model.settings.privacyMode,
                                             isTestnet: model.settings.testnet,
                                             hovered: hoveredPositionID == position.id,
@@ -585,6 +586,7 @@ struct CompactWidgetView: View {
 struct PositionRow: View {
     let position: Position
     let series: [Double]
+    let rangeLabel: String
     let privacy: Bool
     let isTestnet: Bool
     let hovered: Bool
@@ -613,6 +615,14 @@ struct PositionRow: View {
                     .font(.system(size: 9).monospacedDigit())
                     .foregroundColor(Theme.dim)
                 Spacer(minLength: 4)
+                if series.count > 1 {
+                    PositionSparkline(prices: series, position: position)
+                        .frame(width: 62, height: 16)
+                    Text(changeText)
+                        .font(.system(size: 8, weight: .medium).monospacedDigit())
+                        .foregroundColor((change ?? 0) >= 0 ? Theme.green : Theme.red)
+                        .frame(width: 52, alignment: .trailing)
+                }
                 if privacy {
                     Text("••••")
                         .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
@@ -655,17 +665,6 @@ struct PositionRow: View {
                         .lineLimit(1)
                 }
             }
-            if series.count > 1 {
-                HStack(spacing: 6) {
-                    PositionSparkline(prices: series, position: position)
-                        .frame(height: 12)
-                    Text(change24hText)
-                        .font(.system(size: 8, weight: .medium).monospacedDigit())
-                        .foregroundColor((change24h ?? 0) >= 0 ? Theme.green : Theme.red)
-                        .frame(width: 54, alignment: .trailing)
-                }
-                .padding(.top, 1)
-            }
         }
         .padding(.horizontal, 10)
         .frame(height: WidgetMetrics.rowHeight)
@@ -686,15 +685,15 @@ struct PositionRow: View {
         .accessibilityAddTraits(isTestnet ? [] : .isButton)
     }
 
-    private var change24h: Double? {
+    private var change: Double? {
         guard series.count > 1, let first = series.first, first > 0, let last = series.last else { return nil }
         let direction: Double = position.side == .long ? 1 : -1
         return (last / first - 1) * 100 * direction
     }
 
-    private var change24hText: String {
-        guard let change = change24h else { return "" }
-        return String(format: "24h %+.2f%%", change)
+    private var changeText: String {
+        guard let change = change else { return "" }
+        return "\(rangeLabel) \(String(format: "%+.2f%%", change))"
     }
 
     private var shortSymbol: String {
