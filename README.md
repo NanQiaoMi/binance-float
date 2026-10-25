@@ -206,6 +206,12 @@
 4. 删除 `~/Library/LaunchAgents/com.mimi.binancefloat.plist`。
 5. 终端执行 `defaults delete com.mimi.binancefloat`。
 
+## 版本 3.2.1：修复展开时玻璃先瞬间变小
+
+- 把 `WidgetView` 的 frame 动画移到 `.frame` 之后，与窗口共用同一条 0.30s `easeInEaseOut`。
+- 修复前：窗口在 0.30s 内动画，但玻璃容器立即切到 288×64，视觉上就是“突然变小”。
+- 三段式过渡保留：0.06s 内容淡出 → 0.30s 空玻璃尺寸 → 0.18s 新内容淡入。
+
 ## 版本 3.2.0：展开 / 收起过渡
 
 - 三段式过渡：内容 0.06s 淡出 → 窗口在空玻璃上完成 0.30s 尺寸过渡 → 新内容 0.18s 淡入。
@@ -402,7 +408,7 @@ binance-float/
 ├── docs/                 截图
 ├── dist/
 │   ├── 币安仓位悬浮窗.app
-│   └── 币安仓位悬浮窗-v3.2.0.zip
+│   └── 币安仓位悬浮窗-v3.2.1.zip
 ├── build.sh
 └── README.md
 ```
