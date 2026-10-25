@@ -40,7 +40,7 @@ enum Motion {
     static let chip = Animation.spring(response: 0.32, dampingFraction: 0.88)
     static let chart = Animation.easeInOut(duration: 0.5)
     static let hover = Animation.easeOut(duration: 0.14)
-    static let panel = Animation.easeInOut(duration: 0.24)
+    static let panel = Animation.easeInOut(duration: 0.26)
 }
 
 extension Color {

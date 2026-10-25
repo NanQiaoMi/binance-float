@@ -27,6 +27,7 @@ enum WidgetMetrics {
 struct WidgetView: View {
     @ObservedObject var model: AppModel
     let actions: WidgetActions
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let accent: Color = {
@@ -37,15 +38,22 @@ struct WidgetView: View {
         Group {
             if model.settings.compact {
                 CompactWidgetView(model: model, actions: actions)
-                    .transition(.opacity)
+                    .transition(.asymmetric(
+                        insertion: .opacity.combined(with: .scale(scale: 0.985, anchor: .topTrailing)),
+                        removal: .opacity
+                    ))
             } else {
                 ExpandedWidgetView(model: model, actions: actions)
-                    .transition(.opacity)
+                    .transition(.asymmetric(
+                        insertion: .opacity.combined(with: .scale(scale: 0.985, anchor: .topTrailing)),
+                        removal: .opacity
+                    ))
             }
         }
-        .animation(Motion.panel, value: model.settings.compact)
+        .animation(reduceMotion ? .linear(duration: 0.01) : Motion.panel, value: model.settings.compact)
         .frame(width: model.settings.compact ? WidgetMetrics.compactWidth : WidgetMetrics.expandedWidth,
                height: layoutHeight)
+        .animation(reduceMotion ? .linear(duration: 0.01) : .easeInOut(duration: 0.26), value: layoutHeight)
         .background(WidgetBackground(tint: model.settings.opacity, accent: accent))
         .clipShape(RoundedRectangle(cornerRadius: Radius.shell, style: .continuous))
         .overlay(
@@ -844,7 +852,7 @@ private struct GrainOverlay: View {
     var body: some View {
         Canvas { context, size in
             var rng = SeededGenerator(seed: 0x9E3779B9)
-            for _ in 0..<900 {
+            for _ in 0..<600 {
                 let x = CGFloat.random(in: 0...max(1, size.width), using: &rng)
                 let y = CGFloat.random(in: 0...max(1, size.height), using: &rng)
                 let alpha = Double.random(in: 0.008...0.026, using: &rng)
@@ -853,6 +861,7 @@ private struct GrainOverlay: View {
             }
         }
         .blendMode(.overlay)
+        .drawingGroup()
         .allowsHitTesting(false)
     }
 }
