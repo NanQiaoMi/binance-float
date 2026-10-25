@@ -1,6 +1,6 @@
 import Foundation
 
-enum ProxyMode: String, Codable, CaseIterable, Identifiable {
+enum ProxyMode: String, Codable, CaseIterable, Identifiable, Sendable {
     case system
     case custom
 
@@ -8,7 +8,7 @@ enum ProxyMode: String, Codable, CaseIterable, Identifiable {
     var label: String { self == .system ? "跟随系统" : "自定义代理" }
 }
 
-struct AppSettings: Codable, Equatable {
+struct AppSettings: Codable, Equatable, Sendable {
     var refreshInterval: Double = 3
     var opacity: Double = 0.72
     var alwaysOnTop: Bool = true

@@ -218,10 +218,18 @@ final class AppModel: ObservableObject {
         for symbol in stale { positionSeriesUpdatedAt[symbol] = now }
         let settings = self.settings
         positionSeriesTask = Task { @MainActor [weak self] in
-            let api = BinanceAPI(settings: settings)
-            for symbol in stale {
-                if let values = try? await api.markPriceKlines(symbol: symbol), values.count > 1 {
-                    self?.positionSeries[symbol] = values
+            await withTaskGroup(of: (String, [Double]?).self) { group in
+                for symbol in stale {
+                    group.addTask {
+                        let api = BinanceAPI(settings: settings)
+                        let values = try? await api.markPriceKlines(symbol: symbol)
+                        return (symbol, values)
+                    }
+                }
+                for await (symbol, values) in group {
+                    if let values, values.count > 1 {
+                        self?.positionSeries[symbol] = values
+                    }
                 }
             }
             self?.positionSeriesTask = nil

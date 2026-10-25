@@ -656,9 +656,15 @@ struct PositionRow: View {
                 }
             }
             if series.count > 1 {
-                PositionSparkline(prices: series, position: position)
-                    .frame(height: 12)
-                    .padding(.top, 1)
+                HStack(spacing: 6) {
+                    PositionSparkline(prices: series, position: position)
+                        .frame(height: 12)
+                    Text(change24hText)
+                        .font(.system(size: 8, weight: .medium).monospacedDigit())
+                        .foregroundColor((change24h ?? 0) >= 0 ? Theme.green : Theme.red)
+                        .frame(width: 54, alignment: .trailing)
+                }
+                .padding(.top, 1)
             }
         }
         .padding(.horizontal, 10)
@@ -678,6 +684,17 @@ struct PositionRow: View {
         .accessibilityLabel(rowAccessibilityLabel)
         .accessibilityHint(isTestnet ? "模拟盘不可跳转" : "在浏览器中打开合约")
         .accessibilityAddTraits(isTestnet ? [] : .isButton)
+    }
+
+    private var change24h: Double? {
+        guard series.count > 1, let first = series.first, first > 0, let last = series.last else { return nil }
+        let direction: Double = position.side == .long ? 1 : -1
+        return (last / first - 1) * 100 * direction
+    }
+
+    private var change24hText: String {
+        guard let change = change24h else { return "" }
+        return String(format: "24h %+.2f%%", change)
     }
 
     private var shortSymbol: String {

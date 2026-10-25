@@ -782,50 +782,24 @@ struct MiniSparkline: View {
 
 // MARK: - Per-position mini chart
 
+private struct PositionSparkData {
+    let series: ChartSeries
+    let zero: Double
+    let zeroInRange: Bool
+}
+
 struct PositionSparkline: View {
     let prices: [Double]
     let position: Position
 
     var body: some View {
         GeometryReader { geo in
-            let pnls = prices.map {
-                ($0 - position.entryPrice) * position.quantity * (position.side == .long ? 1 : -1)
-            }
-            if pnls.count > 1 {
-                let low = min(0, pnls.min() ?? 0)
-                let high = max(0, pnls.max() ?? 0)
-                let span = max(high - low, 0.000_001)
-                let series = ChartSeries(values: pnls.map { ($0 - low) / span })
-                let zero = (0 - low) / span
-                let color = position.pnlColor
-                let rect = CGRect(origin: .zero, size: geo.size)
-                ZStack {
-                    ChartDotPatternShape(spacing: 3.2, radius: 0.45)
-                        .fill(LinearGradient(colors: [color.opacity(0.22), color.opacity(0.03)],
-                                             startPoint: .top, endPoint: .bottom))
-                        .mask(ChartAreaShape(series: series))
-                    ChartAreaShape(series: series)
-                        .fill(LinearGradient(colors: [color.opacity(0.10), color.opacity(0.01)],
-                                             startPoint: .top, endPoint: .bottom))
-                    ChartLineShape(series: series)
-                        .stroke(color.opacity(0.9),
-                                style: StrokeStyle(lineWidth: 1.1, lineCap: .round, lineJoin: .round))
-                    Path { path in
-                        let y = rect.maxY - 4 - (rect.height - 8) * zero
-                        path.move(to: CGPoint(x: 2, y: y))
-                        path.addLine(to: CGPoint(x: rect.maxX - 2, y: y))
-                    }
-                    .stroke(Theme.dim.opacity(0.32),
-                            style: StrokeStyle(lineWidth: 0.5, dash: [2, 2]))
-                    if let last = ChartGeometry.points(series.values, in: rect).last {
-                        Circle()
-                            .fill(color)
-                            .frame(width: 2.4, height: 2.4)
-                            .overlay(Circle().stroke(Color.white.opacity(0.6), lineWidth: 0.4))
-                            .position(last)
-                    }
-                }
-                .animation(.easeInOut(duration: 0.4), value: series)
+            if let data = sparkData {
+                PositionSparklinePlot(series: data.series,
+                                      zero: data.zero,
+                                      zeroInRange: data.zeroInRange,
+                                      color: sparkColor,
+                                      rect: CGRect(origin: .zero, size: geo.size))
             } else {
                 Rectangle()
                     .fill(Theme.separator)
@@ -834,7 +808,69 @@ struct PositionSparkline: View {
             }
         }
         .clipped()
-        .help("24 小时浮盈走势（按当前仓位估算）")
+        .help("24 小时涨跌幅（按持仓方向，绿色对持仓有利）")
         .accessibilityHidden(true)
+    }
+
+    private var sparkColor: Color {
+        guard let first = prices.first, first > 0, let last = prices.last else { return Theme.dim }
+        let direction: Double = position.side == .long ? 1 : -1
+        return (last / first - 1) * direction >= 0 ? Theme.green : Theme.red
+    }
+
+    private var sparkData: PositionSparkData? {
+        guard prices.count > 1, let first = prices.first, first > 0 else { return nil }
+        let direction: Double = position.side == .long ? 1 : -1
+        let changes: [Double] = prices.map { price in (price / first - 1) * 100.0 * direction }
+        guard let minChange = changes.min(), let maxChange = changes.max() else { return nil }
+        let rawSpan = max(maxChange - minChange, 0.000_1)
+        let pad = max(rawSpan * 0.12, 0.05)
+        let low = minChange - pad
+        let high = maxChange + pad
+        let span = max(high - low, 0.000_1)
+        let values: [Double] = changes.map { value in (value - low) / span }
+        return PositionSparkData(series: ChartSeries(values: values),
+                                 zero: (0 - low) / span,
+                                 zeroInRange: low <= 0 && high >= 0)
+    }
+}
+
+private struct PositionSparklinePlot: View {
+    let series: ChartSeries
+    let zero: Double
+    let zeroInRange: Bool
+    let color: Color
+    let rect: CGRect
+
+    var body: some View {
+        ZStack {
+            ChartDotPatternShape(spacing: 3.2, radius: 0.45)
+                .fill(LinearGradient(colors: [color.opacity(0.22), color.opacity(0.03)],
+                                     startPoint: .top, endPoint: .bottom))
+                .mask(ChartAreaShape(series: series))
+            ChartAreaShape(series: series)
+                .fill(LinearGradient(colors: [color.opacity(0.10), color.opacity(0.01)],
+                                     startPoint: .top, endPoint: .bottom))
+            ChartLineShape(series: series)
+                .stroke(color.opacity(0.9),
+                        style: StrokeStyle(lineWidth: 1.1, lineCap: .round, lineJoin: .round))
+            if zeroInRange {
+                Path { path in
+                    let y = rect.maxY - 4 - (rect.height - 8) * zero
+                    path.move(to: CGPoint(x: 2, y: y))
+                    path.addLine(to: CGPoint(x: rect.maxX - 2, y: y))
+                }
+                .stroke(Theme.dim.opacity(0.32),
+                        style: StrokeStyle(lineWidth: 0.5, dash: [2, 2]))
+            }
+            if let last = ChartGeometry.points(series.values, in: rect).last {
+                Circle()
+                    .fill(color)
+                    .frame(width: 2.4, height: 2.4)
+                    .overlay(Circle().stroke(Color.white.opacity(0.6), lineWidth: 0.4))
+                    .position(last)
+            }
+        }
+        .animation(.easeInOut(duration: 0.4), value: series)
     }
 }
