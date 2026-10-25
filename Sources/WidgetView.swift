@@ -354,6 +354,7 @@ struct ExpandedWidgetView: View {
                                                     hoveredPositionID = nil
                                                 }
                                             })
+                                    .equatable()
                                 if index < positions.count - 1 {
                                     Rectangle()
                                         .fill(Theme.separator)
@@ -579,7 +580,7 @@ struct CompactWidgetView: View {
 
 // MARK: - Components
 
-struct PositionRow: View {
+struct PositionRow: View, Equatable {
     let position: Position
     let series: [Double]
     let rangeLabel: String
@@ -587,6 +588,15 @@ struct PositionRow: View {
     let isTestnet: Bool
     let hovered: Bool
     let onHover: (Bool) -> Void
+
+    static func == (lhs: PositionRow, rhs: PositionRow) -> Bool {
+        lhs.position == rhs.position
+            && lhs.series == rhs.series
+            && lhs.rangeLabel == rhs.rangeLabel
+            && lhs.privacy == rhs.privacy
+            && lhs.isTestnet == rhs.isTestnet
+            && lhs.hovered == rhs.hovered
+    }
 
     var body: some View {
         VStack(spacing: 2) {
@@ -838,9 +848,15 @@ struct WidgetBackground: View {
     var tint: Double
     var accent: Color = Theme.green
 
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
     var body: some View {
         ZStack {
-            VisualEffectView(material: .popover, blendingMode: .behindWindow)
+            if reduceTransparency {
+                Theme.bg
+            } else {
+                VisualEffectView(material: .popover, blendingMode: .behindWindow)
+            }
             Theme.bg.opacity(min(1, max(0, tint)))
             // Cool ambient in the upper-left.
             RadialGradient(colors: [Theme.blue.opacity(0.035), Color.clear],

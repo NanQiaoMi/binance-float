@@ -8,7 +8,7 @@ enum PositionSide: String {
     var color: Color { self == .long ? Theme.green : Theme.red }
 }
 
-struct Position: Identifiable {
+struct Position: Identifiable, Equatable {
     let symbol: String
     let side: PositionSide
     let quantity: Double
