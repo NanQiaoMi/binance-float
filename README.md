@@ -206,6 +206,12 @@
 4. 删除 `~/Library/LaunchAgents/com.mimi.binancefloat.plist`。
 5. 终端执行 `defaults delete com.mimi.binancefloat`。
 
+## 版本 3.6.4：空玻璃 morph
+
+- 3.6.3 的快照缩放会拉伸内容，中间不自然；改为旧内容先隐藏，过渡由同材质空玻璃 CA 0.30s 从旧尺寸 morph 到新尺寸，新内容结束时恢复。
+- 无逐帧窗口 resize/重排；无内容拉伸。
+- 代价：过渡中段没有内容，只有玻璃。
+
 ## 版本 3.6.3：快照缩放 + 交叉淡化
 
 - 诊断日志确认切换路径本身正常；3.6.2 只有交叉淡化，没有尺寸生长，所以看起来“没有过渡”。
@@ -454,7 +460,7 @@ binance-float/
 ├── docs/                 截图
 ├── dist/
 │   ├── 币安仓位悬浮窗.app
-│   └── 币安仓位悬浮窗-v3.6.3.zip
+│   └── 币安仓位悬浮窗-v3.6.4.zip
 ├── build.sh
 └── README.md
 ```

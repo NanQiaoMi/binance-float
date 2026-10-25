@@ -114,27 +114,27 @@ final class FloatingPanelController {
             return
         }
 
-        // Capture the old content before the window jumps. The window size is
-        // switched once; the transition is a GPU crossfade between the old
-        // snapshot and the new live content, so SwiftUI never re-lays out per
-        // frame and the resize stays at display refresh rate.
-        let snapshot = snapshotImage()
+        let expanding = target.width > from.width || target.height > from.height
         isApplyingFrame = true
         panel.hasShadow = false
-        hosting.alphaValue = 0
-        panel.setFrame(target, display: true)
+        hosting.removeFromSuperview()
+        if expanding {
+            panel.setFrame(target, display: true)
+        }
 
-        let bounds = NSRect(origin: .zero, size: target.size)
+        let bounds = NSRect(origin: .zero, size: expanding ? target.size : from.size)
         let oldRect: NSRect
         let newRect: NSRect
-        if target.width > from.width || target.height > from.height {
+        if expanding {
             oldRect = NSRect(x: bounds.width - from.width,
                              y: bounds.height - from.height,
                              width: from.width, height: from.height)
             newRect = NSRect(origin: .zero, size: target.size)
         } else {
             oldRect = NSRect(origin: .zero, size: from.size)
-            newRect = NSRect(origin: .zero, size: target.size)
+            newRect = NSRect(x: bounds.width - target.width,
+                             y: bounds.height - target.height,
+                             width: target.width, height: target.height)
         }
 
         let overlay = NSView(frame: bounds)
@@ -142,12 +142,18 @@ final class FloatingPanelController {
         overlay.layer?.backgroundColor = NSColor.clear.cgColor
         containerView.addSubview(overlay)
 
-        let layer = CALayer()
-        layer.frame = oldRect
-        layer.contents = snapshot
-        layer.contentsGravity = .resize
-        layer.opacity = 1
-        overlay.layer?.addSublayer(layer)
+        let glass = CAGradientLayer()
+        glass.frame = oldRect
+        glass.colors = [
+            NSColor(calibratedWhite: 0.985, alpha: 0.98).cgColor,
+            NSColor(calibratedWhite: 0.945, alpha: 0.98).cgColor
+        ]
+        glass.startPoint = CGPoint(x: 0.5, y: 1.0)
+        glass.endPoint = CGPoint(x: 0.5, y: 0.0)
+        glass.cornerRadius = Radius.shell
+        glass.borderWidth = 0.8
+        glass.borderColor = NSColor(calibratedWhite: 0.0, alpha: 0.08).cgColor
+        overlay.layer?.addSublayer(glass)
 
         CATransaction.begin()
         CATransaction.setAnimationDuration(0.30)
@@ -155,32 +161,19 @@ final class FloatingPanelController {
         CATransaction.setCompletionBlock { [weak self] in
             guard let self else { return }
             overlay.removeFromSuperview()
+            self.containerView.addSubview(self.hosting)
+            self.hosting.frame = self.containerView.bounds
+            self.hosting.autoresizingMask = [.width, .height]
             self.hosting.alphaValue = 1
             self.panel.hasShadow = true
+            if !expanding {
+                self.panel.setFrame(target, display: true)
+            }
             self.isApplyingFrame = false
             self.savePosition()
         }
-        // Animate the old snapshot from its size to the target size on the
-        // GPU. The window itself is already at the target, so SwiftUI never
-        // re-lays out during the 0.30s morph; the snapshot gives the visual
-        // size change while the live content fades in underneath.
-        layer.frame = newRect
-        layer.opacity = 0
+        glass.frame = newRect
         CATransaction.commit()
-
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.30
-            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            hosting.animator().alphaValue = 1
-        }
-    }
-
-    private func snapshotImage() -> CGImage? {
-        let bounds = hosting.bounds
-        guard bounds.width > 0, bounds.height > 0,
-              let rep = hosting.bitmapImageRepForCachingDisplay(in: bounds) else { return nil }
-        hosting.cacheDisplay(in: bounds, to: rep)
-        return rep.cgImage
     }
 
     // MARK: - Visibility
