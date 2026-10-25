@@ -32,7 +32,7 @@ struct SettingsView: View {
         }
         .frame(width: 468, height: 668)
         .background(Theme.settingsBackground)
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(.light)
         .alert("清除本地曲线记录？", isPresented: $confirmClearHistory) {
             Button("取消", role: .cancel) {}
             Button("清除", role: .destructive) { model.clearHistory() }
@@ -96,14 +96,14 @@ struct SettingsView: View {
         HStack(spacing: 12) {
             ZStack {
                 RoundedRectangle(cornerRadius: Radius.icon, style: .continuous)
-                    .fill(LinearGradient(colors: [Color(hex: 0x1B3A2E), Color(hex: 0x0F1A16)],
+                    .fill(LinearGradient(colors: [Color(hex: 0xE6F6EA), Color(hex: 0xF4FBF6)],
                                          startPoint: .topLeading, endPoint: .bottomTrailing))
                 Image(systemName: "chart.line.uptrend.xyaxis")
                     .font(.system(size: 22, weight: .semibold))
                     .foregroundColor(Theme.green)
             }
             .frame(width: 48, height: 48)
-            .overlay(RoundedRectangle(cornerRadius: Radius.icon, style: .continuous).strokeBorder(Color.white.opacity(0.08)))
+            .overlay(RoundedRectangle(cornerRadius: Radius.icon, style: .continuous).strokeBorder(Theme.controlStroke))
 
             VStack(alignment: .leading, spacing: 3) {
                 Text("币安仓位悬浮窗")
@@ -127,8 +127,8 @@ struct SettingsView: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
-        .background(Capsule().fill(Color.white.opacity(0.05)))
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.06)))
+        .background(Capsule().fill(Theme.controlFill))
+        .overlay(Capsule().strokeBorder(Theme.controlStroke))
     }
 
     private var dataCard: some View {
@@ -423,7 +423,7 @@ struct SettingsCard<Content: View>: View {
             RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                 .strokeBorder(Theme.cardBorder, lineWidth: 0.8)
         )
-        .shadow(color: Color.black.opacity(0.26), radius: 10, y: 4)
+        .shadow(color: Color.black.opacity(0.08), radius: 10, y: 3)
     }
 }
 

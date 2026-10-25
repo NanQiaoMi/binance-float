@@ -2,30 +2,35 @@ import SwiftUI
 
 enum Theme {
     // Apple's dark-mode system palette, tuned for a dark glass surface.
-    static let bg = Color(hex: 0x0B0D12)
-    static let bgDeep = Color(hex: 0x07080B)
-    static let surface = Color(hex: 0x15181F)
-    static let surfaceHi = Color(hex: 0x1A1E26)
-    static let stroke = Color.white.opacity(0.085)
-    static let text = Color(hex: 0xF4F4F7)
-    static let sub = Color(hex: 0xA8A8AF)
-    static let dim = Color(hex: 0x8C8C94)
-    static let green = Color(hex: 0x30D158)
-    static let red = Color(hex: 0xFF453A)
-    static let amber = Color(hex: 0xFFD60A)
-    static let blue = Color(hex: 0x0A84FF)
-    static let glass = Color(hex: 0x0B0D12)
-    static let tooltip = Color(hex: 0x1D2129)
-    static let settingsBackground = Color(hex: 0x0B0D12)
+    static let bg = Color(hex: 0xF6F6F8)
+    static let bgDeep = Color(hex: 0xE9E9ED)
+    static let surface = Color(hex: 0xFFFFFF)
+    static let surfaceHi = Color(hex: 0xFFFFFF)
+    static let stroke = Color.black.opacity(0.08)
+    static let text = Color(hex: 0x1D1D1F)
+    static let sub = Color(hex: 0x5F5F64)
+    static let dim = Color(hex: 0x6E6E73)
+    static let green = Color(hex: 0x1E7A37)
+    static let red = Color(hex: 0xD70015)
+    static let amber = Color(hex: 0xA85B00)
+    static let blue = Color(hex: 0x0066CC)
+    static let glass = Color(hex: 0xF6F6F8)
+    static let tooltip = Color(hex: 0xFFFFFF)
+    static let settingsBackground = Color(hex: 0xF2F2F4)
 
     static let cardFill = LinearGradient(
-        colors: [Color(hex: 0x191D24), Color(hex: 0x12151B)],
+        colors: [Color.white.opacity(0.95), Color.white.opacity(0.74)],
         startPoint: .top, endPoint: .bottom
     )
     static let cardBorder = LinearGradient(
-        colors: [Color.white.opacity(0.10), Color.white.opacity(0.028)],
+        colors: [Color.white.opacity(0.95), Color.black.opacity(0.08)],
         startPoint: .top, endPoint: .bottom
     )
+    static let hover = Color.black.opacity(0.045)
+    static let controlFill = Color.black.opacity(0.045)
+    static let selectedFill = Color.white.opacity(0.82)
+    static let controlStroke = Color.black.opacity(0.07)
+    static let separator = Color.black.opacity(0.06)
 }
 
 enum Motion {

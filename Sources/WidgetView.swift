@@ -51,7 +51,7 @@ struct WidgetView: View {
         .overlay(
             RoundedRectangle(cornerRadius: Radius.shell, style: .continuous)
                 .strokeBorder(
-                    LinearGradient(colors: [Color.white.opacity(0.22), Color.white.opacity(0.055), Color.white.opacity(0.022)],
+                    LinearGradient(colors: [Color.white.opacity(0.95), Color.black.opacity(0.09), Color.black.opacity(0.035)],
                                    startPoint: .top, endPoint: .bottom),
                     lineWidth: 0.9
                 )
@@ -60,7 +60,7 @@ struct WidgetView: View {
             WindowDragStrip()
                 .frame(height: 10)
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(.light)
         .contextMenu {
             Button("立即刷新") { Task { await model.refresh() } }
             Button(model.settings.privacyMode ? "显示金额" : "隐藏金额") { model.togglePrivacy() }
@@ -233,7 +233,7 @@ struct ExpandedWidgetView: View {
                             .minimumScaleFactor(0.8)
                             .frame(width: 54, alignment: .center)
                             .padding(.vertical, 2)
-                            .background(Capsule().fill(pnlColor.opacity(0.13)))
+                            .background(Capsule().fill(pnlColor.opacity(0.10)))
                             .help("浮动盈亏 ÷ 钱包余额，账户级收益率；不是单个仓位的 ROE。")
                     } else {
                         Text("——")
@@ -316,7 +316,7 @@ struct ExpandedWidgetView: View {
                     .foregroundColor(Theme.sub)
                     .padding(.horizontal, 4)
                     .padding(.vertical, 1)
-                    .background(Capsule().fill(Color.white.opacity(0.07)))
+                    .background(Capsule().fill(Theme.controlFill))
                 if positions.count > WidgetMetrics.maxRows {
                     Text("还有 \(positions.count - WidgetMetrics.maxRows) 个")
                         .font(.system(size: 8.5))
@@ -361,7 +361,7 @@ struct ExpandedWidgetView: View {
                                     .transition(.opacity.combined(with: .move(edge: .top)))
                                 if index < positions.count - 1 {
                                     Rectangle()
-                                        .fill(Color.white.opacity(0.062))
+                                        .fill(Theme.separator)
                                         .frame(height: 0.5)
                                         .padding(.horizontal, 12)
                                 }
@@ -389,7 +389,7 @@ struct ExpandedWidgetView: View {
                 .strokeBorder(Theme.cardBorder, lineWidth: 0.8)
         )
         .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-        .shadow(color: Color.black.opacity(0.35), radius: 16, y: 6)
+        .shadow(color: Color.black.opacity(0.10), radius: 14, y: 4)
     }
 
     private var emptyState: some View {
@@ -600,7 +600,7 @@ struct PositionRow: View {
                     .foregroundColor(position.side.color)
                     .padding(.horizontal, 4)
                     .padding(.vertical, 1)
-                    .background(RoundedRectangle(cornerRadius: Radius.tag).fill(position.side.color.opacity(0.14)))
+                    .background(RoundedRectangle(cornerRadius: Radius.tag).fill(position.side.color.opacity(0.12)))
                 if position.isolated {
                     Text("逐仓")
                         .font(.system(size: 8))
@@ -655,7 +655,7 @@ struct PositionRow: View {
         }
         .padding(.horizontal, 10)
         .frame(height: WidgetMetrics.rowHeight)
-        .background(hovered ? Color.white.opacity(0.06) : Color.clear)
+        .background(hovered ? Theme.hover : Color.clear)
         .animation(.easeOut(duration: 0.12), value: hovered)
         .contentShape(Rectangle())
         .onHover { onHover($0) }
@@ -706,7 +706,7 @@ struct IconButton: View {
                 .foregroundColor(active ? Theme.green : (hovered ? Theme.text : Theme.sub))
                 .frame(width: 24, height: 24)
                 .background(
-                    Circle().fill(Color.white.opacity(hovered ? 0.10 : 0.001))
+                    Circle().fill(hovered ? Theme.hover : Color.clear)
                 )
                 .contentShape(Circle())
         }
@@ -763,7 +763,7 @@ struct StatItem: View {
 struct StatDivider: View {
     var body: some View {
         Rectangle()
-            .fill(Color.white.opacity(0.07))
+            .fill(Theme.controlFill)
             .frame(width: 0.5, height: 9)
             .padding(.horizontal, 7)
     }
@@ -790,7 +790,7 @@ struct ErrorBanner: View {
                     .foregroundColor(Theme.text)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)
-                    .background(RoundedRectangle(cornerRadius: Radius.tag).fill(Color.white.opacity(0.09)))
+                    .background(RoundedRectangle(cornerRadius: Radius.tag).fill(Theme.hover))
             }
             .buttonStyle(.plain)
         }
@@ -813,25 +813,25 @@ struct WidgetBackground: View {
 
     var body: some View {
         ZStack {
-            VisualEffectView(material: .hudWindow, blendingMode: .behindWindow)
+            VisualEffectView(material: .popover, blendingMode: .behindWindow)
             Theme.bg.opacity(min(1, max(0, tint)))
             // Cool ambient in the upper-left.
-            RadialGradient(colors: [Theme.blue.opacity(0.055), Color.clear],
-                           center: .topLeading, startRadius: 0, endRadius: 300)
+            RadialGradient(colors: [Theme.blue.opacity(0.035), Color.clear],
+                           center: .topLeading, startRadius: 0, endRadius: 320)
             // Data-colored ambient in the upper-right: green for profit, red for loss.
-            RadialGradient(colors: [accent.opacity(0.040), Color.clear],
+            RadialGradient(colors: [accent.opacity(0.022), Color.clear],
                            center: .topTrailing, startRadius: 0, endRadius: 320)
-            // Vignette keeps the center focused and the edges deep.
-            RadialGradient(colors: [Color.clear, Color.black.opacity(0.22)],
-                           center: .center, startRadius: 100, endRadius: 480)
+            // Soft gray vignette on light glass.
+            RadialGradient(colors: [Color.clear, Color.black.opacity(0.045)],
+                           center: .center, startRadius: 120, endRadius: 500)
             LinearGradient(stops: [
-                .init(color: Color.white.opacity(0.050), location: 0.00),
-                .init(color: Color.clear, location: 0.32),
-                .init(color: Color.black.opacity(0.16), location: 1.00)
+                .init(color: Color.white.opacity(0.55), location: 0.00),
+                .init(color: Color.clear, location: 0.40),
+                .init(color: Color.black.opacity(0.035), location: 1.00)
             ], startPoint: .top, endPoint: .bottom)
             GrainOverlay()
             VStack(spacing: 0) {
-                LinearGradient(colors: [Color.white.opacity(0.18), Color.white.opacity(0.025), Color.clear],
+                LinearGradient(colors: [Color.white.opacity(0.85), Color.white.opacity(0.10), Color.clear],
                                startPoint: .leading, endPoint: .trailing)
                     .frame(height: 0.8)
                 Spacer(minLength: 0)
@@ -849,7 +849,7 @@ private struct GrainOverlay: View {
                 let y = CGFloat.random(in: 0...max(1, size.height), using: &rng)
                 let alpha = Double.random(in: 0.008...0.026, using: &rng)
                 context.fill(Path(ellipseIn: CGRect(x: x, y: y, width: 1, height: 1)),
-                             with: .color(.white.opacity(alpha)))
+                             with: .color(.black.opacity(alpha * 0.16)))
             }
         }
         .blendMode(.overlay)
@@ -875,7 +875,7 @@ struct VisualEffectView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSVisualEffectView {
         let view = NSVisualEffectView()
-        view.appearance = NSAppearance(named: .darkAqua)
+        view.appearance = NSAppearance(named: .aqua)
         view.material = material
         view.blendingMode = blendingMode
         view.state = .active
@@ -884,7 +884,7 @@ struct VisualEffectView: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: NSVisualEffectView, context: Context) {
-        nsView.appearance = NSAppearance(named: .darkAqua)
+        nsView.appearance = NSAppearance(named: .aqua)
         nsView.material = material
         nsView.blendingMode = blendingMode
         nsView.state = .active

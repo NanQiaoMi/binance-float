@@ -383,7 +383,7 @@ struct EquityChartCard: View {
             RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                 .strokeBorder(Theme.cardBorder, lineWidth: 0.8)
         )
-        .shadow(color: Color.black.opacity(0.32), radius: 14, y: 5)
+        .shadow(color: Color.black.opacity(0.10), radius: 14, y: 4)
         .animation(Motion.chart, value: data?.series)
         .animation(.easeInOut(duration: 0.22), value: privacy)
         .onChange(of: privacy) { _ in hoverX = nil }
@@ -444,8 +444,8 @@ struct EquityChartCard: View {
                         .background {
                             if metric == item {
                                 Capsule()
-                                    .fill(Color.white.opacity(0.13))
-                                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.06), lineWidth: 0.5))
+                                    .fill(Theme.selectedFill)
+                                    .overlay(Capsule().strokeBorder(Theme.controlStroke, lineWidth: 0.5))
                                     .matchedGeometryEffect(id: "metricThumb", in: metricNamespace)
                                     .shadow(color: .black.opacity(0.18), radius: 1.5, y: 0.5)
                             }
@@ -456,7 +456,7 @@ struct EquityChartCard: View {
             }
         }
         .padding(2)
-        .background(Capsule().fill(Color.white.opacity(0.05)))
+        .background(Capsule().fill(Theme.controlFill))
     }
 
     private var rangeControl: some View {
@@ -476,8 +476,8 @@ struct EquityChartCard: View {
                         .background {
                             if range == item {
                                 Capsule()
-                                    .fill(Color.white.opacity(0.13))
-                                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.06), lineWidth: 0.5))
+                                    .fill(Theme.selectedFill)
+                                    .overlay(Capsule().strokeBorder(Theme.controlStroke, lineWidth: 0.5))
                                     .matchedGeometryEffect(id: "rangeThumb", in: rangeNamespace)
                                     .shadow(color: .black.opacity(0.18), radius: 1.5, y: 0.5)
                             }
@@ -489,7 +489,7 @@ struct EquityChartCard: View {
             }
         }
         .padding(2)
-        .background(Capsule().fill(Color.white.opacity(0.05)))
+        .background(Capsule().fill(Theme.controlFill))
     }
 
     @ViewBuilder
@@ -567,17 +567,17 @@ struct EquityChartCard: View {
                 path.move(to: CGPoint(x: 2, y: baselineY))
                 path.addLine(to: CGPoint(x: size.width - 2, y: baselineY))
             }
-            .stroke(color.opacity(0.20), style: StrokeStyle(lineWidth: 0.7, dash: [3, 3]))
+            .stroke(color.opacity(0.12), style: StrokeStyle(lineWidth: 0.7, dash: [3, 3]))
             .opacity(0.35 + 0.65 * reveal)
 
             ChartAreaShape(series: data.series)
-                .fill(LinearGradient(colors: [color.opacity(0.18), color.opacity(0.01)],
+                .fill(LinearGradient(colors: [color.opacity(0.14), color.opacity(0.01)],
                                      startPoint: .top, endPoint: .bottom))
                 .opacity(reveal)
 
             if showChartDots {
                 ChartDotPatternShape(spacing: 4.0, radius: 0.7)
-                    .fill(LinearGradient(colors: [color.opacity(0.30), color.opacity(0.055)],
+                    .fill(LinearGradient(colors: [color.opacity(0.22), color.opacity(0.04)],
                                          startPoint: .top, endPoint: .bottom))
                     .mask(ChartAreaShape(series: data.series).fill(Color.white))
                     .opacity(reveal)
@@ -585,7 +585,7 @@ struct EquityChartCard: View {
 
             ChartLineShape(series: data.series)
                 .trim(from: 0, to: reveal)
-                .stroke(color.opacity(0.10), style: StrokeStyle(lineWidth: 3.0, lineCap: .round, lineJoin: .round))
+                .stroke(color.opacity(0.08), style: StrokeStyle(lineWidth: 3.0, lineCap: .round, lineJoin: .round))
                 .blur(radius: 2.5)
 
             ChartLineShape(series: data.series)
@@ -648,7 +648,7 @@ struct EquityChartCard: View {
             )
             .overlay(
                 RoundedRectangle(cornerRadius: Radius.tooltip, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.8)
+                    .strokeBorder(Theme.controlStroke, lineWidth: 0.8)
             )
             .position(x: tooltipX, y: 28)
         }
@@ -692,7 +692,7 @@ struct EquityChartCard: View {
     private var privacyOverlay: some View {
         ZStack {
             RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
-                .fill(Theme.tooltip.opacity(0.55))
+                .fill(Theme.tooltip.opacity(0.65))
             HStack(spacing: 5) {
                 Image(systemName: "lock.fill").font(.system(size: 8.5))
                 Text("隐私模式").font(.system(size: 9, weight: .medium))

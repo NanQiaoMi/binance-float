@@ -36,7 +36,7 @@ final class FloatingPanelController {
         panel.hasShadow = true
         panel.isMovableByWindowBackground = true
         panel.animationBehavior = .utilityWindow
-        panel.appearance = NSAppearance(named: .darkAqua)
+        panel.appearance = NSAppearance(named: .aqua)
         panel.title = "币安仓位悬浮窗"
         self.panel = panel
 
@@ -239,8 +239,8 @@ final class SettingsWindowController: NSWindowController {
         window.setContentSize(NSSize(width: 468, height: 668))
         window.center()
         window.isReleasedWhenClosed = false
-        window.appearance = NSAppearance(named: .darkAqua)
-        window.backgroundColor = NSColor(calibratedRed: 0.043, green: 0.051, blue: 0.071, alpha: 1)
+        window.appearance = NSAppearance(named: .aqua)
+        window.backgroundColor = NSColor(calibratedRed: 0.949, green: 0.949, blue: 0.957, alpha: 1)
         window.titlebarAppearsTransparent = false
         super.init(window: window)
     }
