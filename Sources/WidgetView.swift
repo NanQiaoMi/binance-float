@@ -48,7 +48,7 @@ struct WidgetView: View {
         .opacity(contentVisible ? 1 : 0)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(alwaysAnimateTransitions ? Motion.panel : .linear(duration: 0.01), value: model.settings.compact)
-        .background(WidgetBackground(tint: model.settings.opacity, accent: accent, simplified: !contentVisible))
+        .background(WidgetBackground(tint: model.settings.opacity, accent: accent))
         .clipShape(RoundedRectangle(cornerRadius: Radius.shell, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: Radius.shell, style: .continuous)
@@ -823,13 +823,9 @@ struct ErrorBanner: View {
 struct WidgetBackground: View {
     var tint: Double
     var accent: Color = Theme.green
-    var simplified: Bool = false
 
     var body: some View {
         ZStack {
-            if simplified {
-                Theme.bg
-            } else {
             VisualEffectView(material: .popover, blendingMode: .behindWindow)
             Theme.bg.opacity(min(1, max(0, tint)))
             // Cool ambient in the upper-left.
@@ -852,7 +848,6 @@ struct WidgetBackground: View {
                                startPoint: .leading, endPoint: .trailing)
                     .frame(height: 0.8)
                 Spacer(minLength: 0)
-            }
             }
         }
     }

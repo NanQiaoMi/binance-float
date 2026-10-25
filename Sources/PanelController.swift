@@ -102,10 +102,8 @@ final class FloatingPanelController {
         let alwaysAnimate = UserDefaults.standard.object(forKey: "AlwaysAnimateTransitions") as? Bool ?? true
         let duration: CFTimeInterval = alwaysAnimate ? 0.30 : 0
         isApplyingFrame = true
-        panel.hasShadow = false
         if duration <= 0 {
             panel.setFrame(target, display: true)
-            panel.hasShadow = true
             isApplyingFrame = false
             savePosition()
             return
@@ -121,12 +119,10 @@ final class FloatingPanelController {
                               y: target.maxY - height,
                               width: width,
                               height: height)
-            self.panel.setFrame(rect, display: false)
+            self.panel.setFrame(rect, display: true)
             if progress >= 1 {
                 timer.invalidate()
                 self.resizeTimer = nil
-                self.panel.setFrame(target, display: true)
-                self.panel.hasShadow = true
                 self.isApplyingFrame = false
                 self.savePosition()
             }
