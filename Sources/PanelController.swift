@@ -93,6 +93,7 @@ final class FloatingPanelController {
                 self?.syncLayout(animated: true)
             }
             .store(in: &cancellables)
+
     }
 
     deinit {
@@ -125,12 +126,15 @@ final class FloatingPanelController {
 
         let bounds = NSRect(origin: .zero, size: target.size)
         let oldRect: NSRect
+        let newRect: NSRect
         if target.width > from.width || target.height > from.height {
             oldRect = NSRect(x: bounds.width - from.width,
                              y: bounds.height - from.height,
                              width: from.width, height: from.height)
+            newRect = NSRect(origin: .zero, size: target.size)
         } else {
-            oldRect = NSRect(x: 0, y: 0, width: from.width, height: from.height)
+            oldRect = NSRect(origin: .zero, size: from.size)
+            newRect = NSRect(origin: .zero, size: target.size)
         }
 
         let overlay = NSView(frame: bounds)
@@ -156,6 +160,11 @@ final class FloatingPanelController {
             self.isApplyingFrame = false
             self.savePosition()
         }
+        // Animate the old snapshot from its size to the target size on the
+        // GPU. The window itself is already at the target, so SwiftUI never
+        // re-lays out during the 0.30s morph; the snapshot gives the visual
+        // size change while the live content fades in underneath.
+        layer.frame = newRect
         layer.opacity = 0
         CATransaction.commit()
 

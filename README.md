@@ -206,6 +206,13 @@
 4. 删除 `~/Library/LaunchAgents/com.mimi.binancefloat.plist`。
 5. 终端执行 `defaults delete com.mimi.binancefloat`。
 
+## 版本 3.6.3：快照缩放 + 交叉淡化
+
+- 诊断日志确认切换路径本身正常；3.6.2 只有交叉淡化，没有尺寸生长，所以看起来“没有过渡”。
+- 旧内容快照由 Core Animation 从旧尺寸缩放到目标尺寸，新内容同时淡入；窗口尺寸仍只切换一次。
+- 0.30s `easeInEaseOut`；不逐帧改窗口、不逐帧重排；代价是快照在过渡中被拉伸/压缩。
+- 保留 Reduce Motion 覆盖开关。
+
 ## 版本 3.6.2：快照交叉淡入淡出
 
 - 逐帧改窗口会触发 SwiftUI 重排，始终会有掉帧；现在窗口尺寸一次切换，过渡改为旧内容快照 GPU 淡出 + 新内容淡入。
@@ -447,7 +454,7 @@ binance-float/
 ├── docs/                 截图
 ├── dist/
 │   ├── 币安仓位悬浮窗.app
-│   └── 币安仓位悬浮窗-v3.6.2.zip
+│   └── 币安仓位悬浮窗-v3.6.3.zip
 ├── build.sh
 └── README.md
 ```
