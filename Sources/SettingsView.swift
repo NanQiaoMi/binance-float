@@ -423,6 +423,7 @@ struct SettingsCard<Content: View>: View {
             RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                 .strokeBorder(Theme.cardBorder, lineWidth: 0.8)
         )
+        .shadow(color: Color.black.opacity(0.26), radius: 10, y: 4)
     }
 }
 

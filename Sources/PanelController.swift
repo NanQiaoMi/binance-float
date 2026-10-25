@@ -240,7 +240,7 @@ final class SettingsWindowController: NSWindowController {
         window.center()
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: .darkAqua)
-        window.backgroundColor = NSColor(calibratedRed: 0.082, green: 0.086, blue: 0.102, alpha: 1)
+        window.backgroundColor = NSColor(calibratedRed: 0.043, green: 0.051, blue: 0.071, alpha: 1)
         window.titlebarAppearsTransparent = false
         super.init(window: window)
     }

@@ -383,6 +383,7 @@ struct EquityChartCard: View {
             RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                 .strokeBorder(Theme.cardBorder, lineWidth: 0.8)
         )
+        .shadow(color: Color.black.opacity(0.32), radius: 14, y: 5)
         .animation(Motion.chart, value: data?.series)
         .animation(.easeInOut(duration: 0.22), value: privacy)
         .onChange(of: privacy) { _ in hoverX = nil }

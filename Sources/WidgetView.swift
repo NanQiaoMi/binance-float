@@ -29,6 +29,11 @@ struct WidgetView: View {
     let actions: WidgetActions
 
     var body: some View {
+        let accent: Color = {
+            if model.settings.privacyMode { return Theme.blue }
+            guard let pnl = model.portfolio?.account.unrealizedPnL else { return Theme.blue }
+            return pnl >= 0 ? Theme.green : Theme.red
+        }()
         Group {
             if model.settings.compact {
                 CompactWidgetView(model: model, actions: actions)
@@ -41,12 +46,12 @@ struct WidgetView: View {
         .animation(Motion.panel, value: model.settings.compact)
         .frame(width: model.settings.compact ? WidgetMetrics.compactWidth : WidgetMetrics.expandedWidth,
                height: layoutHeight)
-        .background(WidgetBackground(tint: model.settings.opacity))
+        .background(WidgetBackground(tint: model.settings.opacity, accent: accent))
         .clipShape(RoundedRectangle(cornerRadius: Radius.shell, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: Radius.shell, style: .continuous)
                 .strokeBorder(
-                    LinearGradient(colors: [Color.white.opacity(0.24), Color.white.opacity(0.06), Color.white.opacity(0.028)],
+                    LinearGradient(colors: [Color.white.opacity(0.22), Color.white.opacity(0.055), Color.white.opacity(0.022)],
                                    startPoint: .top, endPoint: .bottom),
                     lineWidth: 0.9
                 )
@@ -337,31 +342,39 @@ struct ExpandedWidgetView: View {
             if positions.isEmpty {
                 emptyState
             } else {
-                ScrollView(.vertical, showsIndicators: positions.count > WidgetMetrics.maxRows) {
-                    VStack(spacing: 0) {
-                        ForEach(Array(positions.enumerated()), id: \.element.id) { index, position in
-                            let _ = index
-                            PositionRow(position: position,
-                                        privacy: model.settings.privacyMode,
-                                        isTestnet: model.settings.testnet,
-                                        hovered: hoveredPositionID == position.id,
-                                        onHover: { inside in
-                                            if inside {
-                                                hoveredPositionID = position.id
-                                            } else if hoveredPositionID == position.id {
-                                                hoveredPositionID = nil
-                                            }
-                                        })
-                                .transition(.opacity.combined(with: .move(edge: .top)))
-                            if index < positions.count - 1 {
-                                Rectangle()
-                                    .fill(Color.white.opacity(0.055))
-                                    .frame(height: 0.5)
-                                    .padding(.horizontal, 12)
+                ScrollViewReader { proxy in
+                    ScrollView(.vertical, showsIndicators: false) {
+                        VStack(spacing: 0) {
+                            ForEach(Array(positions.enumerated()), id: \.element.id) { index, position in
+                                let _ = index
+                                PositionRow(position: position,
+                                            privacy: model.settings.privacyMode,
+                                            isTestnet: model.settings.testnet,
+                                            hovered: hoveredPositionID == position.id,
+                                            onHover: { inside in
+                                                if inside {
+                                                    hoveredPositionID = position.id
+                                                } else if hoveredPositionID == position.id {
+                                                    hoveredPositionID = nil
+                                                }
+                                            })
+                                    .transition(.opacity.combined(with: .move(edge: .top)))
+                                if index < positions.count - 1 {
+                                    Rectangle()
+                                        .fill(Color.white.opacity(0.062))
+                                        .frame(height: 0.5)
+                                        .padding(.horizontal, 12)
+                                }
                             }
                         }
+                        .id("positions-top")
+                        .animation(.easeInOut(duration: 0.28), value: positions.map(\.id))
                     }
-                    .animation(.easeInOut(duration: 0.28), value: positions.map(\.id))
+                    .onAppear {
+                        DispatchQueue.main.async {
+                            proxy.scrollTo("positions-top", anchor: .top)
+                        }
+                    }
                 }
                 .frame(height: CGFloat(min(positions.count, WidgetMetrics.maxRows)) * WidgetMetrics.rowHeight)
             }
@@ -376,6 +389,7 @@ struct ExpandedWidgetView: View {
                 .strokeBorder(Theme.cardBorder, lineWidth: 0.8)
         )
         .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        .shadow(color: Color.black.opacity(0.35), radius: 16, y: 6)
     }
 
     private var emptyState: some View {
@@ -641,7 +655,7 @@ struct PositionRow: View {
         }
         .padding(.horizontal, 10)
         .frame(height: WidgetMetrics.rowHeight)
-        .background(hovered ? Color.white.opacity(0.052) : Color.clear)
+        .background(hovered ? Color.white.opacity(0.06) : Color.clear)
         .animation(.easeOut(duration: 0.12), value: hovered)
         .contentShape(Rectangle())
         .onHover { onHover($0) }
@@ -795,27 +809,63 @@ struct ErrorBanner: View {
 
 struct WidgetBackground: View {
     var tint: Double
+    var accent: Color = Theme.green
 
     var body: some View {
         ZStack {
             VisualEffectView(material: .hudWindow, blendingMode: .behindWindow)
             Theme.bg.opacity(min(1, max(0, tint)))
-            // Top ambient light: lifts the shell from flat black to graphite.
+            // Cool ambient in the upper-left.
+            RadialGradient(colors: [Theme.blue.opacity(0.055), Color.clear],
+                           center: .topLeading, startRadius: 0, endRadius: 300)
+            // Data-colored ambient in the upper-right: green for profit, red for loss.
+            RadialGradient(colors: [accent.opacity(0.040), Color.clear],
+                           center: .topTrailing, startRadius: 0, endRadius: 320)
+            // Vignette keeps the center focused and the edges deep.
+            RadialGradient(colors: [Color.clear, Color.black.opacity(0.22)],
+                           center: .center, startRadius: 100, endRadius: 480)
             LinearGradient(stops: [
-                .init(color: Color.white.opacity(0.070), location: 0.00),
-                .init(color: Color.white.opacity(0.020), location: 0.18),
-                .init(color: Color.clear, location: 0.46),
-                .init(color: Color.black.opacity(0.15), location: 1.00)
+                .init(color: Color.white.opacity(0.050), location: 0.00),
+                .init(color: Color.clear, location: 0.32),
+                .init(color: Color.black.opacity(0.16), location: 1.00)
             ], startPoint: .top, endPoint: .bottom)
-            RadialGradient(colors: [Color.white.opacity(0.045), Color.clear],
-                           center: .topLeading, startRadius: 0, endRadius: 280)
+            GrainOverlay()
             VStack(spacing: 0) {
-                LinearGradient(colors: [Color.white.opacity(0.16), Color.white.opacity(0.02), Color.clear],
+                LinearGradient(colors: [Color.white.opacity(0.18), Color.white.opacity(0.025), Color.clear],
                                startPoint: .leading, endPoint: .trailing)
                     .frame(height: 0.8)
                 Spacer(minLength: 0)
             }
         }
+    }
+}
+
+private struct GrainOverlay: View {
+    var body: some View {
+        Canvas { context, size in
+            var rng = SeededGenerator(seed: 0x9E3779B9)
+            for _ in 0..<900 {
+                let x = CGFloat.random(in: 0...max(1, size.width), using: &rng)
+                let y = CGFloat.random(in: 0...max(1, size.height), using: &rng)
+                let alpha = Double.random(in: 0.008...0.026, using: &rng)
+                context.fill(Path(ellipseIn: CGRect(x: x, y: y, width: 1, height: 1)),
+                             with: .color(.white.opacity(alpha)))
+            }
+        }
+        .blendMode(.overlay)
+        .allowsHitTesting(false)
+    }
+}
+
+private struct SeededGenerator: RandomNumberGenerator {
+    var state: UInt64
+    init(seed: UInt64) { state = seed }
+    mutating func next() -> UInt64 {
+        state &+= 0x9E3779B97F4A7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
+        z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
+        return z ^ (z >> 31)
     }
 }
 
