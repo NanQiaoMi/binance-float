@@ -206,6 +206,12 @@
 4. 删除 `~/Library/LaunchAgents/com.mimi.binancefloat.plist`。
 5. 终端执行 `defaults delete com.mimi.binancefloat`。
 
+## 版本 3.8.3：过渡固定收尾
+
+- 不再依赖 `CATransaction` completion：过渡后固定 0.30s 恢复内容，另有 0.8s 兜底。
+- `finishResize` 不再被 `isApplyingFrame` guard 挡住，避免 `isTransitioning` 卡死、点击被 guard 拒绝。
+- 保留 3.8.1/3.8.2 的性能修复与空窗修复。
+
 ## 版本 3.8.2：修复过渡后内容空白
 
 - 过渡不再把 hosting 从层级移除，改为 `alpha = 0`；过渡完成或 0.8s 兜底时恢复，避免 `CATransaction` completion 不触发导致整窗空白。
@@ -500,7 +506,7 @@ binance-float/
 ├── docs/                 截图
 ├── dist/
 │   ├── 币安仓位悬浮窗.app
-│   └── 币安仓位悬浮窗-v3.8.2.zip
+│   └── 币安仓位悬浮窗-v3.8.3.zip
 ├── build.sh
 └── README.md
 ```

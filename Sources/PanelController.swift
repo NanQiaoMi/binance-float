@@ -172,10 +172,16 @@ final class FloatingPanelController {
         }
         glass.frame = newRect
         CATransaction.commit()
+
+        // The glass animation is the visual transition; do not rely on the
+        // CA completion alone (it can coalesce or be skipped). Restore the
+        // content after a fixed 0.30s, with the 0.8s fallback above as a net.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.30) { [weak self] in
+            self?.finishResize(overlay: overlay, target: target, expanding: expanding)
+        }
     }
 
     private func finishResize(overlay: NSView, target: NSRect, expanding: Bool) {
-        guard isApplyingFrame else { return }
         resizeFallback?.cancel()
         resizeFallback = nil
         overlay.removeFromSuperview()
