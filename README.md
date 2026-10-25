@@ -206,6 +206,12 @@
 4. 删除 `~/Library/LaunchAgents/com.mimi.binancefloat.plist`。
 5. 终端执行 `defaults delete com.mimi.binancefloat`。
 
+## 版本 3.6.2：快照交叉淡入淡出
+
+- 逐帧改窗口会触发 SwiftUI 重排，始终会有掉帧；现在窗口尺寸一次切换，过渡改为旧内容快照 GPU 淡出 + 新内容淡入。
+- 0.30s `easeInEaseOut`；无每帧窗口 resize / 重排。
+- 代价：尺寸变化瞬时，由交叉淡化掩盖，不再做逐帧生长。
+
 ## 版本 3.5.1：CVDisplayLink 帧驱动
 
 - 窗口过渡从 `Timer(1/60)` 改为 `CVDisplayLink`，跟随屏幕刷新，避免主 RunLoop 合并造成“掉帧”观感。
@@ -441,7 +447,7 @@ binance-float/
 ├── docs/                 截图
 ├── dist/
 │   ├── 币安仓位悬浮窗.app
-│   └── 币安仓位悬浮窗-v3.5.1.zip
+│   └── 币安仓位悬浮窗-v3.6.2.zip
 ├── build.sh
 └── README.md
 ```

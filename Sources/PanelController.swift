@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 import QuartzCore
-import CoreVideo
 import Combine
 
 final class FloatingPanel: NSPanel {
@@ -13,16 +12,11 @@ final class FloatingPanelController {
     let model: AppModel
     let panel: FloatingPanel
     private let hosting: NSHostingView<WidgetView>
+    private let containerView: NSView
     private var cancellables = Set<AnyCancellable>()
     private var moveObserver: NSObjectProtocol?
     private var screenObserver: NSObjectProtocol?
     private var isApplyingFrame = false
-    private var displayLink: CVDisplayLink?
-    private var isResizing = false
-    private var resizeFrom: NSRect = .zero
-    private var resizeTo: NSRect = .zero
-    private var resizeStart: CFTimeInterval = 0
-    private var resizeDuration: CFTimeInterval = 0
     private var hasPositioned = false
 
     var onOpenSettings: (() -> Void)?
@@ -55,7 +49,15 @@ final class FloatingPanelController {
         hosting.wantsLayer = true
         hosting.layer?.cornerRadius = Radius.shell
         hosting.layer?.masksToBounds = true
-        panel.contentView = hosting
+
+        let container = NSView(frame: NSRect(origin: .zero, size: initialSize))
+        container.wantsLayer = true
+        container.layer?.backgroundColor = NSColor.clear.cgColor
+        hosting.frame = container.bounds
+        hosting.autoresizingMask = [.width, .height]
+        container.addSubview(hosting)
+        panel.contentView = container
+        self.containerView = container
 
         hosting.rootView = WidgetView(model: model, actions: WidgetActions(
             hide: { [weak self] in self?.hide() },
@@ -94,7 +96,6 @@ final class FloatingPanelController {
     }
 
     deinit {
-        stopDisplayLink()
         if let moveObserver { NotificationCenter.default.removeObserver(moveObserver) }
         if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
     }
@@ -103,67 +104,74 @@ final class FloatingPanelController {
     /// the frame change into a single jump. Drive it frame by frame instead so
     /// the window, glass and content all share a visible 0.30s transition.
     private func animateResize(to target: NSRect) {
-        stopDisplayLink()
         let from = panel.frame
         let alwaysAnimate = UserDefaults.standard.object(forKey: "AlwaysAnimateTransitions") as? Bool ?? true
-        let duration: CFTimeInterval = alwaysAnimate ? 0.30 : 0
+        guard alwaysAnimate else {
+            panel.setFrame(target, display: true)
+            isApplyingFrame = false
+            savePosition()
+            return
+        }
+
+        // Capture the old content before the window jumps. The window size is
+        // switched once; the transition is a GPU crossfade between the old
+        // snapshot and the new live content, so SwiftUI never re-lays out per
+        // frame and the resize stays at display refresh rate.
+        let snapshot = snapshotImage()
         isApplyingFrame = true
-        if duration <= 0 {
-            panel.setFrame(target, display: true)
-            isApplyingFrame = false
-            savePosition()
-            return
-        }
-        resizeFrom = from
-        resizeTo = target
-        resizeStart = CACurrentMediaTime()
-        resizeDuration = duration
-        isResizing = true
+        panel.hasShadow = false
+        hosting.alphaValue = 0
+        panel.setFrame(target, display: true)
 
-        var link: CVDisplayLink?
-        CVDisplayLinkCreateWithActiveCGDisplays(&link)
-        guard let link else {
-            isResizing = false
-            panel.setFrame(target, display: true)
-            isApplyingFrame = false
-            savePosition()
-            return
+        let bounds = NSRect(origin: .zero, size: target.size)
+        let oldRect: NSRect
+        if target.width > from.width || target.height > from.height {
+            oldRect = NSRect(x: bounds.width - from.width,
+                             y: bounds.height - from.height,
+                             width: from.width, height: from.height)
+        } else {
+            oldRect = NSRect(x: 0, y: 0, width: from.width, height: from.height)
         }
-        CVDisplayLinkSetOutputCallback(link, { _, _, _, _, _, context -> CVReturn in
-            guard let context else { return kCVReturnError }
-            let controller = Unmanaged<FloatingPanelController>.fromOpaque(context).takeUnretainedValue()
-            DispatchQueue.main.async { controller.stepResize() }
-            return kCVReturnSuccess
-        }, Unmanaged.passUnretained(self).toOpaque())
-        CVDisplayLinkStart(link)
-        displayLink = link
-    }
 
-    private func stepResize() {
-        guard isResizing else { return }
-        let progress = min(1, (CACurrentMediaTime() - resizeStart) / resizeDuration)
-        let eased = progress * progress * (3 - 2 * progress)
-        let width = resizeFrom.width + (resizeTo.width - resizeFrom.width) * eased
-        let height = resizeFrom.height + (resizeTo.height - resizeFrom.height) * eased
-        let rect = NSRect(x: resizeTo.maxX - width,
-                          y: resizeTo.maxY - height,
-                          width: width,
-                          height: height)
-        panel.setFrame(rect, display: true)
-        if progress >= 1 {
-            isResizing = false
-            stopDisplayLink()
-            panel.setFrame(resizeTo, display: true)
-            isApplyingFrame = false
-            savePosition()
+        let overlay = NSView(frame: bounds)
+        overlay.wantsLayer = true
+        overlay.layer?.backgroundColor = NSColor.clear.cgColor
+        containerView.addSubview(overlay)
+
+        let layer = CALayer()
+        layer.frame = oldRect
+        layer.contents = snapshot
+        layer.contentsGravity = .resize
+        layer.opacity = 1
+        overlay.layer?.addSublayer(layer)
+
+        CATransaction.begin()
+        CATransaction.setAnimationDuration(0.30)
+        CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeInEaseOut))
+        CATransaction.setCompletionBlock { [weak self] in
+            guard let self else { return }
+            overlay.removeFromSuperview()
+            self.hosting.alphaValue = 1
+            self.panel.hasShadow = true
+            self.isApplyingFrame = false
+            self.savePosition()
+        }
+        layer.opacity = 0
+        CATransaction.commit()
+
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.30
+            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            hosting.animator().alphaValue = 1
         }
     }
 
-    private func stopDisplayLink() {
-        if let displayLink {
-            CVDisplayLinkStop(displayLink)
-            self.displayLink = nil
-        }
+    private func snapshotImage() -> CGImage? {
+        let bounds = hosting.bounds
+        guard bounds.width > 0, bounds.height > 0,
+              let rep = hosting.bitmapImageRepForCachingDisplay(in: bounds) else { return nil }
+        hosting.cacheDisplay(in: bounds, to: rep)
+        return rep.cgImage
     }
 
     // MARK: - Visibility
