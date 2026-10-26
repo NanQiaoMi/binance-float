@@ -19,6 +19,7 @@ final class FloatingPanelController {
     private var isApplyingFrame = false
     private var hasPositioned = false
     private var resizeFallback: DispatchWorkItem?
+    private var dragClampItem: DispatchWorkItem?
 
     var onOpenSettings: (() -> Void)?
 
@@ -72,6 +73,7 @@ final class FloatingPanelController {
             forName: NSWindow.didMoveNotification, object: panel, queue: .main
         ) { [weak self] _ in
             self?.savePosition()
+            self?.scheduleDragClamp()
         }
         screenObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
@@ -99,6 +101,7 @@ final class FloatingPanelController {
 
     deinit {
         resizeFallback?.cancel()
+        dragClampItem?.cancel()
         if let moveObserver { NotificationCenter.default.removeObserver(moveObserver) }
         if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
     }
@@ -244,13 +247,21 @@ final class FloatingPanelController {
     private func restorePosition() {
         let size = desiredSize
         let defaults = UserDefaults.standard
-        let visible = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame
+        let hasAnchor = defaults.bool(forKey: PanelDefaults.hasAnchor)
+        let anchor = hasAnchor
+            ? NSPoint(x: defaults.double(forKey: PanelDefaults.right),
+                      y: defaults.double(forKey: PanelDefaults.top))
+            : nil
+        // Restore on the display that actually held the panel; if that display
+        // is gone, fall back to main and let clamped() pull it back on-screen.
+        let screen = anchor.flatMap { point in
+            NSScreen.screens.first { $0.visibleFrame.insetBy(dx: -24, dy: -24).contains(point) }
+        } ?? NSScreen.main ?? NSScreen.screens.first
+        let visible = screen?.visibleFrame
             ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         var frame: NSRect
-        if defaults.bool(forKey: PanelDefaults.hasAnchor) {
-            let right = defaults.double(forKey: PanelDefaults.right)
-            let top = defaults.double(forKey: PanelDefaults.top)
-            frame = NSRect(x: right - size.width, y: top - size.height,
+        if let anchor {
+            frame = NSRect(x: anchor.x - size.width, y: anchor.y - size.height,
                            width: size.width, height: size.height)
         } else {
             frame = NSRect(x: visible.maxX - size.width - 24,
@@ -281,6 +292,21 @@ final class FloatingPanelController {
             isApplyingFrame = false
             savePosition()
         }
+    }
+
+    private func scheduleDragClamp() {
+        dragClampItem?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            guard let self, !self.isApplyingFrame else { return }
+            let target = self.clamped(self.panel.frame)
+            guard target != self.panel.frame else { return }
+            self.isApplyingFrame = true
+            self.panel.setFrame(target, display: true)
+            self.isApplyingFrame = false
+            self.savePosition()
+        }
+        dragClampItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7, execute: item)
     }
 
     private func clamped(_ frame: NSRect) -> NSRect {

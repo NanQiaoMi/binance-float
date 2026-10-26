@@ -632,7 +632,14 @@ struct PositionRow: View, Equatable {
                     .font(.system(size: 9).monospacedDigit())
                     .foregroundColor(Theme.dim)
                 Spacer(minLength: 4)
-                if series.count > 1 {
+                if privacy {
+                    Color.clear
+                        .frame(width: 62, height: 16)
+                    Text("••")
+                        .font(.system(size: 8, weight: .medium).monospacedDigit())
+                        .foregroundColor(Theme.dim)
+                        .frame(width: 52, alignment: .trailing)
+                } else if series.count > 1 {
                     Group {
                     PositionSparkline(prices: series, position: position, rangeLabel: rangeLabel)
                         .equatable()
