@@ -7,6 +7,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var lastError: String?
     @Published private(set) var lastUpdated: Date?
     @Published private(set) var isRefreshing = false
+    var panelVisible = true
     @Published private(set) var credentialsStatusText = "正在读取密钥…"
     @Published private(set) var credentialsOK = false
     @Published private(set) var credentialSourcePath: String = ""
@@ -191,7 +192,7 @@ final class AppModel: ObservableObject {
 
     @MainActor
     func refresh() async {
-        guard started, !isRefreshing else { return }
+        guard started, !isRefreshing, panelVisible else { return }
         guard let pair = currentPair else {
             if status != .failed {
                 status = .failed

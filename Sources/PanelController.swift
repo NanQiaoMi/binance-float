@@ -201,6 +201,7 @@ final class FloatingPanelController {
     // MARK: - Visibility
 
     func show() {
+        model.panelVisible = true
         if !hasPositioned {
             restorePosition()
             hasPositioned = true
@@ -220,9 +221,11 @@ final class FloatingPanelController {
             panel.orderFrontRegardless()
             syncLayout()
         }
+        Task { await model.refresh() }
     }
 
     func hide() {
+        model.panelVisible = false
         panel.orderOut(nil)
     }
 
