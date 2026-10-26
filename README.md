@@ -206,6 +206,14 @@
 4. 删除 `~/Library/LaunchAgents/com.mimi.binancefloat.plist`。
 5. 终端执行 `defaults delete com.mimi.binancefloat`。
 
+## 版本 3.9.3：不同情况的细节
+
+- 错误条增加“设置”入口（重试 + 设置），错误文字改为浅色主题可读的红色。
+- 数据过期：超过 2.5 个刷新周期变琥珀，超过 5 个变红；失败状态直接红色。
+- 小图未到达时保留 `62×16` 浅线占位和 `--`，行内盈亏/ROE 不再跳位；小图到达后原地替换（见 `docs/positions-loading.png`）。
+- 长符号自动缩放，避免挤压杠杆与盈亏。
+- 主图保持不改。
+
 ## 版本 3.9.2：主图不动，优化其余区域
 
 - 系统开启“降低透明度”时跳过 `NSVisualEffectView`，整个窗口不再做实时模糊，背景改用实体渐变。
@@ -526,7 +534,7 @@ binance-float/
 ├── docs/                 截图
 ├── dist/
 │   ├── 币安仓位悬浮窗.app
-│   └── 币安仓位悬浮窗-v3.9.2.zip
+│   └── 币安仓位悬浮窗-v3.9.3.zip
 ├── build.sh
 └── README.md
 ```

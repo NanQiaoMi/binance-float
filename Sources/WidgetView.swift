@@ -105,10 +105,10 @@ struct ExpandedWidgetView: View {
         VStack(spacing: 0) {
             header
             if let bannerText {
-                ErrorBanner(text: bannerText) {
-                    Task { await model.refresh() }
-                }
-                .padding(.top, 8)
+                ErrorBanner(text: bannerText,
+                            retry: { Task { await model.refresh() } },
+                            openSettings: { actions.openSettings() })
+                    .padding(.top, 8)
             }
             hero.padding(.top, 10)
             statsRow.padding(.top, 8)
@@ -291,7 +291,7 @@ struct ExpandedWidgetView: View {
             Spacer(minLength: 4)
             Text(updateAgeText)
                 .font(.system(size: 9.5).monospacedDigit())
-                .foregroundColor(Theme.dim)
+                .foregroundColor(ageColor)
                 .frame(width: 54, alignment: .trailing)
         }
         .frame(height: 16)
@@ -480,6 +480,16 @@ struct ExpandedWidgetView: View {
         return Fmt.age(Date().timeIntervalSince(date))
     }
 
+    private var ageColor: Color {
+        guard let date = model.lastUpdated else { return Theme.dim }
+        if model.status == .failed { return Theme.red }
+        let age = Date().timeIntervalSince(date)
+        let interval = max(3, model.settings.refreshInterval)
+        if age > interval * 5 { return Theme.red }
+        if age > interval * 2.5 { return Theme.amber }
+        return Theme.dim
+    }
+
 }
 
 // MARK: - Compact
@@ -605,6 +615,7 @@ struct PositionRow: View, Equatable {
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundColor(Theme.text)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.85)
                     .truncationMode(.tail)
                 Text(position.side.label)
                     .font(.system(size: 8.5, weight: .bold))
@@ -635,6 +646,14 @@ struct PositionRow: View, Equatable {
                         .frame(width: 52, alignment: .trailing)
                     }
                     .animation(.easeInOut(duration: 0.30), value: rangeLabel)
+                } else {
+                    RoundedRectangle(cornerRadius: 1)
+                        .fill(Theme.separator)
+                        .frame(width: 62, height: 1.5)
+                    Text("--")
+                        .font(.system(size: 8, weight: .medium).monospacedDigit())
+                        .foregroundColor(Theme.dim)
+                        .frame(width: 52, alignment: .trailing)
                 }
                 if privacy {
                     Text("••••")
@@ -809,6 +828,7 @@ struct StatDivider: View {
 struct ErrorBanner: View {
     let text: String
     let retry: () -> Void
+    var openSettings: (() -> Void)? = nil
 
     var body: some View {
         HStack(spacing: 7) {
@@ -817,10 +837,21 @@ struct ErrorBanner: View {
                 .foregroundColor(Theme.red)
             Text(text)
                 .font(.system(size: 9.5))
-                .foregroundColor(Color(hex: 0xF3B8BF))
+                .foregroundColor(Theme.red)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
+            if let openSettings {
+                Button(action: openSettings) {
+                    Text("设置")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundColor(Theme.text)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(RoundedRectangle(cornerRadius: Radius.tag).fill(Theme.hover))
+                }
+                .buttonStyle(.plain)
+            }
             Button(action: retry) {
                 Text("重试")
                     .font(.system(size: 9, weight: .semibold))
