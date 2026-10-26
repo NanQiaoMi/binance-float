@@ -101,6 +101,10 @@ struct ExpandedWidgetView: View {
         return model.lastError ?? "连接异常"
     }
 
+    private var keyError: Bool {
+        (model.lastError ?? "").contains("密钥")
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             header
@@ -402,14 +406,14 @@ struct ExpandedWidgetView: View {
                     .font(.system(size: 11))
                     .foregroundColor(Theme.sub)
             } else if model.status == .failed {
-                Image(systemName: "wifi.exclamationmark")
+                Image(systemName: keyError ? "key.slash" : "wifi.exclamationmark")
                     .font(.system(size: 15))
                     .foregroundColor(Theme.dim)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("暂时无法获取数据")
+                    Text(keyError ? "未导入 API 密钥" : "暂时无法获取数据")
                         .font(.system(size: 11))
                         .foregroundColor(Theme.sub)
-                    Text("请检查网络、代理或 API 密钥")
+                    Text(keyError ? "打开设置导入只读密钥" : "请检查网络、代理或 API 密钥")
                         .font(.system(size: 9.5))
                         .foregroundColor(Theme.dim)
                 }
@@ -426,7 +430,22 @@ struct ExpandedWidgetView: View {
                         .foregroundColor(Theme.dim)
                 }
             }
-            Spacer()
+            Spacer(minLength: 6)
+            if model.status == .failed {
+                Button(keyError ? "导入密钥" : "重试") {
+                    if keyError {
+                        actions.openSettings()
+                    } else {
+                        Task { await model.refresh() }
+                    }
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 9.5, weight: .semibold))
+                .foregroundColor(Theme.text)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(RoundedRectangle(cornerRadius: Radius.tag).fill(Theme.controlFill))
+            }
         }
         .padding(.horizontal, 14)
         .frame(height: WidgetMetrics.emptyHeight)
@@ -528,7 +547,7 @@ struct CompactWidgetView: View {
                             .font(.system(size: 13.5, weight: .semibold, design: .rounded).monospacedDigit())
                             .foregroundColor(pnlColor)
                     } else if let account {
-                        MorphNumberText(value: account.unrealizedPnL, signed: true, lift: 1.5)
+                        AnimatedMoneyText(value: account.unrealizedPnL, signed: true)
                             .font(.system(size: 13.5, weight: .semibold, design: .rounded).monospacedDigit())
                             .foregroundColor(pnlColor)
                         AnimatedPercentText(value: account.pnlPct)
@@ -577,10 +596,15 @@ struct CompactWidgetView: View {
         }
     }
 
+    private var keyError: Bool {
+        (model.lastError ?? "").contains("密钥")
+    }
+
     private var subtitle: String {
         if model.status == .failed, model.portfolio == nil {
-            return model.lastError ?? "连接失败"
+            return keyError ? "未导入密钥 · 点开设置" : "连接失败 · 点开重试"
         }
+        if model.status == .degraded { return "数据可能已过期 · 点开重试" }
         guard let account else { return "正在连接币安…" }
         let count = model.portfolio?.positions.count ?? 0
         let equity = model.settings.privacyMode ? "••••" : Fmt.money(account.equity)

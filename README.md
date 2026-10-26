@@ -206,6 +206,12 @@
 4. 删除 `~/Library/LaunchAgents/com.mimi.binancefloat.plist`。
 5. 终端执行 `defaults delete com.mimi.binancefloat`。
 
+## 版本 3.9.5：空状态、无密钥与紧凑态
+
+- 空状态区分“未导入 API 密钥”和“网络/代理失败”：无密钥显示“导入密钥”直达设置，网络失败显示“重试”。
+- 紧凑态 PnL 从逐位 `MorphNumberText` 改为整段 `AnimatedMoneyText`；失败/过期时副标题显示“未导入密钥 · 点开设置 / 连接失败 · 点开重试 / 数据可能已过期”，不再只显示原始错误串。
+- 主图保持不改。
+
 ## 版本 3.9.4：隐私、多屏与拖拽边界
 
 - 隐私模式：行内迷你图和百分比标签也隐藏（显示 `••`），与主图曲线的隐私处理一致；点右上眼睛切换。
@@ -541,7 +547,7 @@ binance-float/
 ├── docs/                 截图
 ├── dist/
 │   ├── 币安仓位悬浮窗.app
-│   └── 币安仓位悬浮窗-v3.9.4.zip
+│   └── 币安仓位悬浮窗-v3.9.5.zip
 ├── build.sh
 └── README.md
 ```
