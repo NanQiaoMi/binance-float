@@ -243,8 +243,12 @@ final class FloatingPanelController {
         }
         let count = model.portfolio?.positions.count ?? 0
         let hasError = model.status == .failed || model.status == .degraded
-        return NSSize(width: WidgetMetrics.expandedWidth,
-                      height: WidgetMetrics.contentHeight(count: count, hasError: hasError, compact: false))
+        let base = WidgetMetrics.contentHeight(count: count, hasError: hasError, compact: false)
+        // Degrade on short displays: never request a window taller than the
+        // usable screen area; clamped() then keeps it fully visible.
+        let screen = panel.screen ?? NSScreen.main ?? NSScreen.screens.first
+        let maxHeight = max(420, (screen?.visibleFrame.height ?? 900) - 24)
+        return NSSize(width: WidgetMetrics.expandedWidth, height: min(base, maxHeight))
     }
 
     private func restorePosition() {
@@ -364,7 +368,16 @@ final class SettingsWindowController: NSWindowController {
         window.title = "币安仓位悬浮窗 · 设置"
         window.styleMask = [.titled, .closable]
         window.setContentSize(NSSize(width: 468, height: 668))
-        window.center()
+        if let visible = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame {
+            var frame = window.frame
+            frame.size.width = min(frame.width, visible.width - 16)
+            frame.size.height = min(frame.height, visible.height - 16)
+            frame.origin.x = visible.minX + (visible.width - frame.width) / 2
+            frame.origin.y = visible.minY + (visible.height - frame.height) / 2
+            window.setFrame(frame, display: false)
+        } else {
+            window.center()
+        }
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: .aqua)
         window.backgroundColor = NSColor(calibratedRed: 0.949, green: 0.949, blue: 0.957, alpha: 1)
