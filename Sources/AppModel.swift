@@ -230,7 +230,8 @@ final class AppModel: ObservableObject {
                 let result = AnomalyDetector.detect(previous: previousPortfolio,
                                                     current: fresh,
                                                     lastAlerts: lastAnomalyAt,
-                                                    now: Date())
+                                                    now: Date(),
+                                                    config: AnomalyConfig.load())
                 lastAnomalyAt = result.lastAlerts
                 if !result.items.isEmpty {
                     presentAnomalies(result.items)

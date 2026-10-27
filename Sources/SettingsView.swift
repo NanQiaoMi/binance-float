@@ -8,6 +8,10 @@ struct SettingsView: View {
     @AppStorage("ShowChartDotsV1") private var showChartDots = true
     @AppStorage("AlwaysAnimateTransitions") private var alwaysAnimateTransitions = true
     @AppStorage("AnomalyAlertsV1") private var anomalyAlerts = true
+    @AppStorage("AnomalySensitivityV1") private var anomalySensitivity = "standard"
+    @AppStorage("AnomalyPriceThresholdV1") private var anomalyPriceThreshold = 0.8
+    @AppStorage("AnomalyPnLThresholdV1") private var anomalyPnLThreshold = 8.0
+    @AppStorage("AnomalyCooldownV1") private var anomalyCooldown = 20.0
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -252,23 +256,82 @@ struct SettingsView: View {
 
     private var anomalyCard: some View {
         SettingsCard(title: "异动提醒") {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 10) {
                 Toggle(isOn: $anomalyAlerts) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("轮询到大浮动时提示")
                             .font(.system(size: 11.5))
                             .foregroundColor(Theme.text)
-                        Text("价格单次 ≥ 0.8%，或浮盈变化达到阈值（最低 8 USDT）")
+                        Text("价格单次波动，或浮盈变化超过阈值时，在面板底部提示")
                             .font(.system(size: 9.5))
                             .foregroundColor(Theme.dim)
                     }
                 }
                 .toggleStyle(.switch)
-                Text("同一持仓 20 秒内只提醒一次；详细异动显示在面板底部，隐私模式自动隐藏金额。")
+                .controlSize(.small)
+
+                if anomalyAlerts {
+                    Picker("", selection: $anomalySensitivity) {
+                        Text("灵敏").tag("sensitive")
+                        Text("标准").tag("standard")
+                        Text("保守").tag("conservative")
+                        Text("自定义").tag("custom")
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+
+                    if anomalySensitivity == "custom" {
+                        thresholdSlider("价格阈值", value: $anomalyPriceThreshold,
+                                        range: 0.2...3.0, step: 0.1, format: "%.1f%%")
+                        thresholdSlider("浮盈阈值", value: $anomalyPnLThreshold,
+                                        range: 2...100, step: 1, format: "%.0f USDT")
+                        thresholdSlider("冷却时间", value: $anomalyCooldown,
+                                        range: 10...60, step: 5, format: "%.0f s")
+                        Text("浮盈阈值同时受权益 0.3% 下限约束；数值越小越灵敏。")
+                            .font(.system(size: 9))
+                            .foregroundColor(Theme.dim)
+                    } else {
+                        Text(anomalyPresetSummary)
+                            .font(.system(size: 9))
+                            .foregroundColor(Theme.dim)
+                    }
+                }
+
+                Text("同一持仓在冷却时间内只提醒一次；详细异动显示在面板底部，隐私模式自动隐藏金额。")
                     .font(.system(size: 9))
                     .foregroundColor(Theme.dim)
                     .fixedSize(horizontal: false, vertical: true)
             }
+        }
+    }
+
+    private var anomalyPresetSummary: String {
+        switch anomalySensitivity {
+        case "sensitive":
+            return "价格 ≥ 0.4% · 浮盈 ≥ 4 USDT · 冷却 10s"
+        case "conservative":
+            return "价格 ≥ 1.5% · 浮盈 ≥ 20 USDT · 冷却 30s"
+        default:
+            return "价格 ≥ 0.8% · 浮盈 ≥ 8 USDT · 冷却 20s"
+        }
+    }
+
+    private func thresholdSlider(_ title: String,
+                                 value: Binding<Double>,
+                                 range: ClosedRange<Double>,
+                                 step: Double,
+                                 format: String) -> some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.system(size: 9.5))
+                .foregroundColor(Theme.sub)
+                .frame(width: 52, alignment: .leading)
+            Slider(value: value, in: range, step: step)
+                .controlSize(.small)
+            Text(String(format: format, value.wrappedValue))
+                .font(.system(size: 9).monospacedDigit())
+                .foregroundColor(Theme.text)
+                .frame(width: 62, alignment: .trailing)
         }
     }
 
