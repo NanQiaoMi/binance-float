@@ -7,6 +7,7 @@ struct SettingsView: View {
     @State private var confirmClearHistory = false
     @AppStorage("ShowChartDotsV1") private var showChartDots = true
     @AppStorage("AlwaysAnimateTransitions") private var alwaysAnimateTransitions = true
+    @AppStorage("AnomalyAlertsV1") private var anomalyAlerts = true
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -17,6 +18,7 @@ struct SettingsView: View {
                     dataProvenanceCard
                     historyCard
                     appearanceCard
+                    anomalyCard
                     networkCard
                     credentialsCard
                     systemCard
@@ -244,6 +246,28 @@ struct SettingsView: View {
                 Text("只影响磨砂玻璃底板，文字始终完全清晰；数值越低越通透。")
                     .font(.system(size: 9.5))
                     .foregroundColor(Theme.dim)
+            }
+        }
+    }
+
+    private var anomalyCard: some View {
+        SettingsCard(title: "异动提醒") {
+            VStack(alignment: .leading, spacing: 8) {
+                Toggle(isOn: $anomalyAlerts) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("轮询到大浮动时提示")
+                            .font(.system(size: 11.5))
+                            .foregroundColor(Theme.text)
+                        Text("价格单次 ≥ 0.8%，或浮盈变化达到阈值（最低 8 USDT）")
+                            .font(.system(size: 9.5))
+                            .foregroundColor(Theme.dim)
+                    }
+                }
+                .toggleStyle(.switch)
+                Text("同一持仓 20 秒内只提醒一次；详细异动显示在面板底部，隐私模式自动隐藏金额。")
+                    .font(.system(size: 9))
+                    .foregroundColor(Theme.dim)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }

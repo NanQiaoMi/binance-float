@@ -133,6 +133,24 @@ struct ExpandedWidgetView: View {
                 .allowsHitTesting(false)
                 .animation(.easeInOut(duration: 0.7), value: heroGlow)
         }
+        .overlay(alignment: .bottom) {
+            if let batch = model.activeAnomaly {
+                AnomalyToast(batch: batch,
+                             privacy: model.settings.privacyMode,
+                             onClose: { model.dismissAnomaly() })
+                    .id(batch.id)
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 14)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(response: 0.34, dampingFraction: 0.86), value: model.activeAnomaly?.id)
+    }
+
+    private func anomaly(for position: Position) -> AnomalyItem? {
+        model.activeAnomaly?.items.first {
+            $0.symbol == position.displaySymbol && $0.side == position.side
+        }
     }
 
     private var heroGlow: Color {
@@ -349,6 +367,7 @@ struct ExpandedWidgetView: View {
                                 PositionRow(position: position,
                                             series: model.positionSeries[position.symbol] ?? [],
                                             seriesLoading: model.positionSeriesLoading.contains(position.symbol),
+                                            anomaly: anomaly(for: position),
                                             rangeLabel: model.positionSeriesRangeLabel,
                                             privacy: model.settings.privacyMode,
                                             isTestnet: model.settings.testnet,
@@ -551,6 +570,12 @@ struct CompactWidgetView: View {
                 .frame(width: 6, height: 6)
                 .shadow(color: statusColor.opacity(0.8), radius: 4)
 
+            if model.activeAnomaly != nil {
+                Image(systemName: "bolt.fill")
+                    .font(.system(size: 8, weight: .semibold))
+                    .foregroundColor(Theme.amber)
+            }
+
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
                     Text("浮盈")
@@ -598,6 +623,8 @@ struct CompactWidgetView: View {
                 } else {
                     Task { await model.refresh(force: true) }
                 }
+            case .live:
+                if model.activeAnomaly != nil { model.toggleCompact() }
             default:
                 break
             }
@@ -632,6 +659,9 @@ struct CompactWidgetView: View {
             return keyError ? "未导入密钥 · 点开设置" : "连接失败 · 点按重试"
         }
         if model.status == .degraded { return "数据可能已过期 · 点按重试" }
+        if let first = model.activeAnomaly?.items.first, model.status == .live {
+            return "异动 \(first.symbol) \(String(format: "%+.2f%%", first.priceChangePct)) · 点开查看"
+        }
         guard let account else { return "正在连接币安…" }
         let count = model.portfolio?.positions.count ?? 0
         let equity = model.settings.privacyMode ? "••••" : Fmt.money(account.equity)
@@ -645,6 +675,7 @@ struct PositionRow: View, Equatable {
     let position: Position
     let series: [Double]
     let seriesLoading: Bool
+    let anomaly: AnomalyItem?
     let rangeLabel: String
     let privacy: Bool
     let isTestnet: Bool
@@ -655,6 +686,7 @@ struct PositionRow: View, Equatable {
         lhs.position == rhs.position
             && lhs.series == rhs.series
             && lhs.seriesLoading == rhs.seriesLoading
+            && lhs.anomaly == rhs.anomaly
             && lhs.rangeLabel == rhs.rangeLabel
             && lhs.privacy == rhs.privacy
             && lhs.isTestnet == rhs.isTestnet
@@ -771,8 +803,17 @@ struct PositionRow: View, Equatable {
         }
         .padding(.horizontal, 10)
         .frame(height: WidgetMetrics.rowHeight)
-        .background(hovered ? Theme.hover : Color.clear)
+        .background(anomaly != nil ? Theme.amber.opacity(0.10) : (hovered ? Theme.hover : Color.clear))
+        .overlay(alignment: .leading) {
+            if anomaly != nil {
+                RoundedRectangle(cornerRadius: 1)
+                    .fill(Theme.amber)
+                    .frame(width: 2, height: 26)
+                    .padding(.leading, 2)
+            }
+        }
         .animation(.easeOut(duration: 0.12), value: hovered)
+        .animation(.easeInOut(duration: 0.18), value: anomaly?.id)
         .contentShape(Rectangle())
         .onHover { onHover($0) }
         .onTapGesture {
@@ -781,7 +822,7 @@ struct PositionRow: View, Equatable {
                 NSWorkspace.shared.open(url)
             }
         }
-        .help(isTestnet ? position.symbol : "在浏览器中打开 \(position.symbol) 合约")
+        .help(helpText)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(rowAccessibilityLabel)
         .accessibilityHint(isTestnet ? "模拟盘不可跳转" : "在浏览器中打开合约")
@@ -805,11 +846,27 @@ struct PositionRow: View, Equatable {
         return String(symbol.prefix(8)) + "…"
     }
 
+    private var helpText: String {
+        let base = isTestnet ? position.symbol : "在浏览器中打开 \(position.symbol) 合约"
+        guard let anomaly else { return base }
+        let price = String(format: "%+.2f%%", anomaly.priceChangePct)
+        let pnl = privacy ? "浮盈已隐藏" : "浮盈变化 \(Fmt.money(anomaly.pnlDelta, signed: true))"
+        return base + "\n异动：\(anomaly.symbol) \(anomaly.side.label) \(anomaly.intervalText) \(price) · \(pnl)"
+    }
+
     private var rowAccessibilityLabel: String {
-        if privacy { return "\(position.displaySymbol) 持仓，隐私模式已隐藏" }
+        if privacy {
+            var value = "\(position.displaySymbol) 持仓，隐私模式已隐藏"
+            if let anomaly { value += "，检测到异动 \(anomaly.intervalText) \(String(format: "%+.2f%%", anomaly.priceChangePct))" }
+            return value
+        }
         let pnl = Fmt.money(position.unrealizedPnL, signed: true)
         let roe = Fmt.roe(position.roe)
-        return "\(position.displaySymbol)，\(position.side.label) \(position.leverage)倍，数量 \(Fmt.qty(position.quantity))，开仓价 \(Fmt.price(position.entryPrice))，标记价 \(Fmt.price(position.markPrice))，浮动盈亏 \(pnl)，收益率 \(roe)"
+        var value = "\(position.displaySymbol)，\(position.side.label) \(position.leverage)倍，数量 \(Fmt.qty(position.quantity))，开仓价 \(Fmt.price(position.entryPrice))，标记价 \(Fmt.price(position.markPrice))，浮动盈亏 \(pnl)，收益率 \(roe)"
+        if let anomaly {
+            value += "，检测到异动 \(anomaly.intervalText) \(String(format: "%+.2f%%", anomaly.priceChangePct))"
+        }
+        return value
     }
 
     private var liqColor: Color {
@@ -943,6 +1000,146 @@ struct ErrorBanner: View {
             RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
                 .strokeBorder(Theme.red.opacity(0.18), lineWidth: 1)
         )
+    }
+}
+
+struct AnomalyToast: View {
+    let batch: AnomalyBatch
+    let privacy: Bool
+    let onClose: () -> Void
+    @State private var expanded: Bool
+
+    init(batch: AnomalyBatch, privacy: Bool, onClose: @escaping () -> Void, initiallyExpanded: Bool = false) {
+        self.batch = batch
+        self.privacy = privacy
+        self.onClose = onClose
+        self._expanded = State(initialValue: initiallyExpanded)
+    }
+
+    private var first: AnomalyItem? { batch.items.first }
+    private var extraCount: Int { max(0, batch.items.count - 1) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Image(systemName: "bolt.fill")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundColor(Theme.amber)
+                    .frame(width: 18, height: 18)
+                    .background(Circle().fill(Theme.amber.opacity(0.12)))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(headline)
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundColor(Theme.text)
+                        .lineLimit(1)
+                    Text(subline)
+                        .font(.system(size: 8.5))
+                        .foregroundColor(Theme.sub)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                if batch.items.count > 1 {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.18)) { expanded.toggle() }
+                    } label: {
+                        Text(expanded ? "收起" : "全部 \(batch.items.count)")
+                            .font(.system(size: 8, weight: .semibold))
+                            .foregroundColor(Theme.amber)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 3)
+                            .background(Capsule().fill(Theme.amber.opacity(0.10)))
+                    }
+                    .buttonStyle(.plain)
+                }
+                Button(action: onClose) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 7, weight: .bold))
+                        .foregroundColor(Theme.dim)
+                        .frame(width: 18, height: 18)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 42)
+
+            if expanded {
+                Divider().overlay(Theme.separator)
+                VStack(spacing: 0) {
+                    ForEach(Array(batch.items.prefix(5))) { item in
+                        detailRow(item)
+                    }
+                    if batch.items.count > 5 {
+                        Text("还有 \(batch.items.count - 5) 个异动")
+                            .font(.system(size: 8))
+                            .foregroundColor(Theme.dim)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color.white.opacity(0.97))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Theme.amber.opacity(0.32), lineWidth: 0.8)
+        )
+        .shadow(color: Color.black.opacity(0.16), radius: 18, y: 6)
+    }
+
+    private var headline: String {
+        guard let first else { return "异动" }
+        let price = String(format: "%+.2f%%", first.priceChangePct)
+        let extra = extraCount > 0 ? " · 另 \(extraCount) 个" : ""
+        return "异动 · \(first.symbol) \(first.side.label) · \(first.intervalText) \(price)\(extra)"
+    }
+
+    private var subline: String {
+        guard let first else { return "" }
+        let pnl = privacy ? "浮盈 ••••" : "浮盈 \(Fmt.money(first.pnlDelta, signed: true))"
+        if first.kind == .liquidation, let dist = first.liquidationDistancePct {
+            return "\(pnl) · 距强平 \(String(format: "%.1f%%", dist))"
+        }
+        return "\(pnl) · \(first.favorable ? "顺向" : "逆向")"
+    }
+
+    private func detailRow(_ item: AnomalyItem) -> some View {
+        HStack(spacing: 6) {
+            Text(item.symbol)
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundColor(Theme.text)
+                .frame(width: 58, alignment: .leading)
+                .lineLimit(1)
+            Text(item.side.label)
+                .font(.system(size: 8, weight: .bold))
+                .foregroundColor(item.side.color)
+            Text(String(format: "%+.2f%%", item.priceChangePct))
+                .font(.system(size: 8.5, weight: .medium).monospacedDigit())
+                .foregroundColor(item.favorable ? Theme.green : Theme.red)
+                .frame(width: 58, alignment: .trailing)
+            Spacer(minLength: 4)
+            Text(privacy ? "••••" : Fmt.money(item.pnlDelta, signed: true))
+                .font(.system(size: 8.5, weight: .medium).monospacedDigit())
+                .foregroundColor(item.pnlDelta >= 0 ? Theme.green : Theme.red)
+                .frame(width: 62, alignment: .trailing)
+            if item.kind == .liquidation, let dist = item.liquidationDistancePct {
+                Text("强平 " + String(format: "%.1f%%", dist))
+                    .font(.system(size: 8, weight: .medium).monospacedDigit())
+                    .foregroundColor(Theme.amber)
+                    .frame(width: 58, alignment: .trailing)
+            }
+            Text(item.intervalText)
+                .font(.system(size: 8).monospacedDigit())
+                .foregroundColor(Theme.dim)
+                .frame(width: 24, alignment: .trailing)
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 20)
     }
 }
 

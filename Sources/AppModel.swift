@@ -21,6 +21,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var positionSeriesRangeLabel = "1H"
     @Published private(set) var positionSeriesLoading: Set<String> = []
     @Published private(set) var autoRetryScheduled = false
+    @Published private(set) var activeAnomaly: AnomalyBatch?
 
     @Published var isTransitioning = false
 
@@ -54,6 +55,8 @@ final class AppModel: ObservableObject {
     private var chartRangeObserver: NSObjectProtocol?
     private var nextRetryAt: Date?
     private var networkFailureStreak = 0
+    private var lastAnomalyAt: [String: Date] = [:]
+    private var anomalyClearTask: Task<Void, Never>?
 
     init() {
         var loaded = AppSettings.load()
@@ -80,6 +83,7 @@ final class AppModel: ObservableObject {
 
     deinit {
         timer?.invalidate()
+        anomalyClearTask?.cancel()
         if let wakeObserver {
             NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
         }
@@ -207,6 +211,7 @@ final class AppModel: ObservableObject {
         }
         isRefreshing = true
         let targetTestnet = settings.testnet
+        let previousPortfolio = portfolio
         if portfolio == nil { status = .connecting }
         defer { isRefreshing = false }
 
@@ -221,6 +226,16 @@ final class AppModel: ObservableObject {
             nextRetryAt = nil
             autoRetryScheduled = false
             recordHistory(fresh)
+            if anomalyAlertsEnabled, let previousPortfolio {
+                let result = AnomalyDetector.detect(previous: previousPortfolio,
+                                                    current: fresh,
+                                                    lastAlerts: lastAnomalyAt,
+                                                    now: Date())
+                lastAnomalyAt = result.lastAlerts
+                if !result.items.isEmpty {
+                    presentAnomalies(result.items)
+                }
+            }
             refreshPositionSeriesIfNeeded()
         } catch {
             lastError = BinanceAPIError.friendlyNetwork(error)
@@ -305,6 +320,28 @@ final class AppModel: ObservableObject {
         }
     }
 
+    private var anomalyAlertsEnabled: Bool {
+        UserDefaults.standard.object(forKey: "AnomalyAlertsV1") as? Bool ?? true
+    }
+
+    @MainActor
+    private func presentAnomalies(_ items: [AnomalyItem]) {
+        let batch = AnomalyBatch(items: items, at: Date())
+        activeAnomaly = batch
+        anomalyClearTask?.cancel()
+        anomalyClearTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 12_000_000_000)
+            guard !Task.isCancelled, let self, self.activeAnomaly?.id == batch.id else { return }
+            self.activeAnomaly = nil
+        }
+    }
+
+    @MainActor
+    func dismissAnomaly() {
+        anomalyClearTask?.cancel()
+        activeAnomaly = nil
+    }
+
     private func startTimer() {
         timer?.invalidate()
         let interval = max(1, settings.refreshInterval)
@@ -348,6 +385,9 @@ final class AppModel: ObservableObject {
             networkFailureStreak = 0
             nextRetryAt = nil
             autoRetryScheduled = false
+            lastAnomalyAt.removeAll()
+            anomalyClearTask?.cancel()
+            activeAnomaly = nil
             selectPair()
             if currentPair == nil {
                 status = .failed
