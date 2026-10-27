@@ -663,83 +663,92 @@ struct PositionRow: View, Equatable {
 
     var body: some View {
         VStack(spacing: 2) {
-            HStack(spacing: 5) {
+            HStack(spacing: 4) {
                 Text(shortSymbol)
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundColor(Theme.text)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                     .truncationMode(.tail)
-                    .frame(maxWidth: 68, alignment: .leading)
+                    .frame(maxWidth: 52, alignment: .leading)
                     .layoutPriority(1)
                 Text(position.side.label)
                     .font(.system(size: 8.5, weight: .bold))
                     .foregroundColor(position.side.color)
+                    .lineLimit(1)
                     .padding(.horizontal, 4)
                     .padding(.vertical, 1)
                     .background(RoundedRectangle(cornerRadius: Radius.tag).fill(position.side.color.opacity(0.12)))
+                    .fixedSize(horizontal: true, vertical: false)
                 if position.isolated {
                     Text("逐仓")
                         .font(.system(size: 8))
                         .foregroundColor(Theme.dim)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
                 Text("\(position.leverage)x")
                     .font(.system(size: 9).monospacedDigit())
                     .foregroundColor(Theme.dim)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
                 Spacer(minLength: 4)
                 if privacy {
                     Color.clear
-                        .frame(width: 62, height: 16)
+                        .frame(width: 54, height: 16)
                     Text("••")
                         .font(.system(size: 8, weight: .medium).monospacedDigit())
                         .foregroundColor(Theme.dim)
-                        .frame(width: 52, alignment: .trailing)
+                        .frame(width: 50, alignment: .trailing)
                 } else if series.count > 1 {
                     Group {
                     PositionSparkline(prices: series, position: position, rangeLabel: rangeLabel)
                         .equatable()
                         .id(rangeLabel)
                         .transition(.opacity)
-                        .frame(width: 62, height: 16)
+                        .frame(width: 54, height: 16)
                     Text(changeText)
                         .font(.system(size: 8, weight: .medium).monospacedDigit())
                         .foregroundColor((change ?? 0) >= 0 ? Theme.green : Theme.red)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                         .contentTransition(.opacity)
-                        .frame(width: 52, alignment: .trailing)
+                        .frame(width: 50, alignment: .trailing)
                     }
                     .animation(.easeInOut(duration: 0.30), value: rangeLabel)
                 } else {
                     RoundedRectangle(cornerRadius: 1)
                         .fill(Theme.separator)
-                        .frame(width: 62, height: 1.5)
+                        .frame(width: 54, height: 1.5)
                     Text(seriesLoading ? "···" : "--")
                         .font(.system(size: 8, weight: .medium).monospacedDigit())
                         .foregroundColor(Theme.dim)
-                        .frame(width: 52, alignment: .trailing)
+                        .lineLimit(1)
+                        .frame(width: 50, alignment: .trailing)
                 }
                 if privacy {
                     Text("••••")
                         .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
                         .foregroundColor(position.pnlColor)
-                        .frame(width: 76, alignment: .trailing)
+                        .frame(width: 70, alignment: .trailing)
                 } else {
                     AnimatedMoneyText(value: position.unrealizedPnL, signed: true)
                         .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
                         .foregroundColor(position.pnlColor)
                         .minimumScaleFactor(0.8)
-                        .frame(width: 76, alignment: .trailing)
+                        .frame(width: 70, alignment: .trailing)
                 }
                 if privacy {
                     Text("••")
                         .font(.system(size: 9, weight: .medium).monospacedDigit())
                         .foregroundColor(position.pnlColor.opacity(0.9))
-                        .frame(width: 52, alignment: .trailing)
+                        .frame(width: 46, alignment: .trailing)
                 } else {
                     AnimatedROEText(value: position.roe)
                         .font(.system(size: 9, weight: .medium).monospacedDigit())
                         .foregroundColor(position.pnlColor.opacity(0.9))
                         .minimumScaleFactor(0.75)
-                        .frame(width: 52, alignment: .trailing)
+                        .frame(width: 46, alignment: .trailing)
                 }
             }
             HStack(spacing: 4) {
