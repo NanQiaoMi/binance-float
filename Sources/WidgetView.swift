@@ -419,6 +419,18 @@ struct ExpandedWidgetView: View {
                         .font(.system(size: 9.5))
                         .foregroundColor(Theme.dim)
                 }
+            } else if model.status == .degraded {
+                Image(systemName: "wifi.exclamationmark")
+                    .font(.system(size: 15))
+                    .foregroundColor(Theme.amber)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("暂时没有持仓数据")
+                        .font(.system(size: 11))
+                        .foregroundColor(Theme.sub)
+                    Text("上次刷新失败，点重试或稍后自动重试")
+                        .font(.system(size: 9.5))
+                        .foregroundColor(Theme.dim)
+                }
             } else {
                 Image(systemName: "tray")
                     .font(.system(size: 15))
@@ -433,7 +445,7 @@ struct ExpandedWidgetView: View {
                 }
             }
             Spacer(minLength: 6)
-            if model.status == .failed {
+            if model.status == .failed || model.status == .degraded {
                 Button(keyError ? "导入密钥" : "重试") {
                     if keyError {
                         actions.openSettings()
@@ -577,6 +589,19 @@ struct CompactWidgetView: View {
         }
         .padding(.horizontal, 14)
         .frame(width: WidgetMetrics.compactWidth, height: WidgetMetrics.compactHeight)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            switch model.status {
+            case .failed, .degraded:
+                if keyError {
+                    actions.openSettings()
+                } else {
+                    Task { await model.refresh(force: true) }
+                }
+            default:
+                break
+            }
+        }
         .animation(.easeInOut(duration: 0.25), value: pnlColor)
         .animation(.easeInOut(duration: 0.25), value: model.settings.privacyMode)
         .contextMenu {
@@ -604,9 +629,9 @@ struct CompactWidgetView: View {
 
     private var subtitle: String {
         if model.status == .failed, model.portfolio == nil {
-            return keyError ? "未导入密钥 · 点开设置" : "连接失败 · 点开重试"
+            return keyError ? "未导入密钥 · 点开设置" : "连接失败 · 点按重试"
         }
-        if model.status == .degraded { return "数据可能已过期 · 点开重试" }
+        if model.status == .degraded { return "数据可能已过期 · 点按重试" }
         guard let account else { return "正在连接币安…" }
         let count = model.portfolio?.positions.count ?? 0
         let equity = model.settings.privacyMode ? "••••" : Fmt.money(account.equity)

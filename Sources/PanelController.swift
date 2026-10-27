@@ -361,6 +361,8 @@ final class FloatingPanelController {
 }
 
 final class SettingsWindowController: NSWindowController {
+    private var screenObserver: NSObjectProtocol?
+
     init(model: AppModel) {
         let root = SettingsView(model: model)
         let hosting = NSHostingController(rootView: root)
@@ -383,6 +385,15 @@ final class SettingsWindowController: NSWindowController {
         window.backgroundColor = NSColor(calibratedRed: 0.949, green: 0.949, blue: 0.957, alpha: 1)
         window.titlebarAppearsTransparent = false
         super.init(window: window)
+        screenObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.clampToVisibleScreen()
+        }
+    }
+
+    deinit {
+        if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
     }
 
     required init?(coder: NSCoder) {
@@ -390,12 +401,31 @@ final class SettingsWindowController: NSWindowController {
     }
 
     func show() {
+        clampToVisibleScreen()
         NSRunningApplication.current.activate(options: [.activateAllWindows, .activateIgnoringOtherApps])
         showWindow(nil)
         window?.orderFrontRegardless()
         DispatchQueue.main.async { [weak self] in
             self?.window?.makeKeyAndOrderFront(nil)
             self?.window?.makeKey()
+        }
+    }
+
+    private func clampToVisibleScreen() {
+        guard let window else { return }
+        let screen = window.screen ?? NSScreen.main ?? NSScreen.screens.first
+        guard let visible = screen?.visibleFrame else { return }
+        var frame = window.frame
+        frame.size.width = min(frame.width, max(320, visible.width - 16))
+        frame.size.height = min(frame.height, max(320, visible.height - 16))
+        let minX = visible.minX + 8
+        let minY = visible.minY + 8
+        let maxX = max(minX, visible.maxX - frame.width - 8)
+        let maxY = max(minY, visible.maxY - frame.height - 8)
+        frame.origin.x = min(max(frame.origin.x, minX), maxX)
+        frame.origin.y = min(max(frame.origin.y, minY), maxY)
+        if frame != window.frame {
+            window.setFrame(frame, display: true)
         }
     }
 }

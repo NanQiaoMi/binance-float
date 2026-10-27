@@ -65,8 +65,22 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         let color: NSColor
 
         if model.settings.privacyMode {
-            text = "••••"
-            color = NSColor.labelColor
+            if model.portfolio == nil {
+                switch model.status {
+                case .failed:
+                    text = "离线"
+                    color = NSColor.systemRed
+                case .connecting:
+                    text = "连接中"
+                    color = NSColor.secondaryLabelColor
+                default:
+                    text = "••••"
+                    color = NSColor.labelColor
+                }
+            } else {
+                text = "••••"
+                color = NSColor.labelColor
+            }
         } else if let account = model.portfolio?.account {
             if abs(account.unrealizedPnL) >= 10_000 {
                 let compact = Fmt.compactMoney(account.unrealizedPnL)
@@ -74,8 +88,10 @@ final class StatusBarController: NSObject, NSMenuDelegate {
             } else {
                 text = Fmt.money(account.unrealizedPnL, signed: true)
             }
-            color = account.unrealizedPnL >= 0 ? NSColor(calibratedRed: 0.118, green: 0.478, blue: 0.216, alpha: 1)
-                                               : NSColor(calibratedRed: 0.843, green: 0.0, blue: 0.082, alpha: 1)
+            color = model.status == .degraded
+                ? NSColor.systemOrange
+                : (account.unrealizedPnL >= 0 ? NSColor(calibratedRed: 0.118, green: 0.478, blue: 0.216, alpha: 1)
+                                              : NSColor(calibratedRed: 0.843, green: 0.0, blue: 0.082, alpha: 1))
         } else if model.status == .connecting {
             text = "连接中"
             color = NSColor.secondaryLabelColor
@@ -97,8 +113,9 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         } else if let account = model.portfolio?.account {
             let positions = model.portfolio?.positions.count ?? 0
             let mode = model.settings.testnet ? "模拟盘" : "实盘"
-            button.toolTip = String(format: "币安合约 %@ · 权益 %.2f USDT · 浮盈 %+.2f USDT · %d 个持仓",
-                                    mode, account.equity, account.unrealizedPnL, positions)
+            button.toolTip = String(format: "币安合约 %@ · 权益 %.2f USDT · 浮盈 %+.2f USDT · %d 个持仓%@",
+                                    mode, account.equity, account.unrealizedPnL, positions,
+                                    model.status == .degraded ? " · 数据可能已过期" : "")
         } else {
             button.toolTip = "币安仓位悬浮窗" + (model.lastError.map { " · " + $0 } ?? "")
         }
