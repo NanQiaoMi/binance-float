@@ -19,6 +19,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var history: [HistoryPoint] = []
     @Published private(set) var positionSeries: [String: [Double]] = [:]
     @Published private(set) var positionSeriesRangeLabel = "1H"
+    @Published private(set) var positionSeriesLoading: Set<String> = []
+    @Published private(set) var autoRetryScheduled = false
 
     @Published var isTransitioning = false
 
@@ -50,6 +52,8 @@ final class AppModel: ObservableObject {
     private var positionSeriesCacheAt: [ChartRange: Date] = [:]
     private var positionSeriesGeneration = 0
     private var chartRangeObserver: NSObjectProtocol?
+    private var nextRetryAt: Date?
+    private var networkFailureStreak = 0
 
     init() {
         var loaded = AppSettings.load()
@@ -119,7 +123,7 @@ final class AppModel: ObservableObject {
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
         ) { [weak self] _ in
             guard let self else { return }
-            Task { @MainActor in await self.refresh() }
+            Task { @MainActor in await self.refresh(force: true) }
         }
         chartRangeObserver = NotificationCenter.default.addObserver(
             forName: .chartRangeChanged, object: nil, queue: .main
@@ -191,8 +195,9 @@ final class AppModel: ObservableObject {
     // MARK: - Refresh
 
     @MainActor
-    func refresh() async {
+    func refresh(force: Bool = false) async {
         guard started, !isRefreshing, panelVisible else { return }
+        if !force, let next = nextRetryAt, Date() < next { return }
         guard let pair = currentPair else {
             if status != .failed {
                 status = .failed
@@ -212,11 +217,19 @@ final class AppModel: ObservableObject {
             lastUpdated = fresh.updatedAt
             lastError = nil
             status = .live
+            networkFailureStreak = 0
+            nextRetryAt = nil
+            autoRetryScheduled = false
             recordHistory(fresh)
             refreshPositionSeriesIfNeeded()
         } catch {
             lastError = BinanceAPIError.friendlyNetwork(error)
             status = portfolio == nil ? .failed : .degraded
+            networkFailureStreak += 1
+            let base = max(2, min(30, settings.refreshInterval))
+            let delay = min(30, base * pow(2, Double(max(0, networkFailureStreak - 1))))
+            nextRetryAt = Date().addingTimeInterval(delay)
+            autoRetryScheduled = true
         }
     }
 
@@ -227,9 +240,8 @@ final class AppModel: ObservableObject {
         if rangeChanged {
             positionSeriesRange = range
             positionSeriesRangeLabel = range.title
-            if let cached = positionSeriesCache[range], !cached.isEmpty {
-                positionSeries = cached
-            }
+            positionSeries = positionSeriesCache[range] ?? [:]
+            positionSeriesLoading.removeAll()
         }
         guard let positions = portfolio?.positions else { return }
         let symbols = Set(positions.map(\.symbol))
@@ -251,6 +263,7 @@ final class AppModel: ObservableObject {
         positionSeriesGeneration += 1
         let generation = positionSeriesGeneration
         for symbol in stale { positionSeriesUpdatedAt[symbol] = now }
+        positionSeriesLoading.formUnion(stale)
 
         let settings = self.settings
         let interval: String
@@ -283,6 +296,11 @@ final class AppModel: ObservableObject {
                 self.positionSeriesCacheAt[range] = Date()
                 self.positionSeries.merge(collected) { _, new in new }
             }
+            for symbol in stale where collected[symbol] == nil {
+                // Retry failed mini-charts after ~15s instead of hammering.
+                self.positionSeriesUpdatedAt[symbol] = Date().addingTimeInterval(-45)
+            }
+            self.positionSeriesLoading.subtract(stale)
             self.positionSeriesTask = nil
         }
     }
@@ -312,7 +330,10 @@ final class AppModel: ObservableObject {
         if old.proxyMode != settings.proxyMode || old.proxyHost != settings.proxyHost || old.proxyPort != settings.proxyPort {
             api = BinanceAPI(settings: settings)
             testMessage = nil
-            Task { await refresh() }
+            networkFailureStreak = 0
+            nextRetryAt = nil
+            autoRetryScheduled = false
+            Task { await refresh(force: true) }
         }
         if old.testnet != settings.testnet {
             saveHistoryNow()
@@ -324,12 +345,15 @@ final class AppModel: ObservableObject {
             lastError = nil
             lastUpdated = nil
             status = .connecting
+            networkFailureStreak = 0
+            nextRetryAt = nil
+            autoRetryScheduled = false
             selectPair()
             if currentPair == nil {
                 status = .failed
                 lastError = settings.testnet ? "配置中没有模拟盘密钥。" : "配置中没有实盘密钥。"
             } else {
-                Task { await refresh() }
+                Task { await refresh(force: true) }
             }
         }
         if old.launchAtLogin != settings.launchAtLogin {
@@ -401,7 +425,7 @@ final class AppModel: ObservableObject {
                 return false
             }
             status = .connecting
-            await refresh()
+            await refresh(force: true)
             return true
         } catch {
             status = .failed
@@ -488,7 +512,7 @@ final class AppModel: ObservableObject {
         let result = await BinanceAPI.probe(pair: pair, testnet: settings.testnet, settings: settings)
         if result.ok {
             testMessage = "连接成功：网络、签名与读取权限均正常。"
-            await refresh()
+            await refresh(force: true)
         } else {
             testMessage = "连接失败：" + (result.message ?? "未知错误")
         }

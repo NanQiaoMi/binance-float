@@ -64,7 +64,7 @@ struct WidgetView: View {
         }
         .preferredColorScheme(.light)
         .contextMenu {
-            Button("立即刷新") { Task { await model.refresh() } }
+            Button("立即刷新") { Task { await model.refresh(force: true) } }
             Button(model.settings.privacyMode ? "显示金额" : "隐藏金额") { model.togglePrivacy() }
             Button(model.settings.compact ? "展开悬浮窗" : "收起为小窗") { model.toggleCompact() }
             Divider()
@@ -98,7 +98,8 @@ struct ExpandedWidgetView: View {
 
     private var bannerText: String? {
         guard model.status == .failed || model.status == .degraded else { return nil }
-        return model.lastError ?? "连接异常"
+        let text = model.lastError ?? "连接异常"
+        return model.autoRetryScheduled ? "\(text) · 稍后自动重试" : text
     }
 
     private var keyError: Bool {
@@ -110,7 +111,7 @@ struct ExpandedWidgetView: View {
             header
             if let bannerText {
                 ErrorBanner(text: bannerText,
-                            retry: { Task { await model.refresh() } },
+                            retry: { Task { await model.refresh(force: true) } },
                             openSettings: { actions.openSettings() })
                     .padding(.top, 8)
             }
@@ -347,6 +348,7 @@ struct ExpandedWidgetView: View {
                                 let _ = index
                                 PositionRow(position: position,
                                             series: model.positionSeries[position.symbol] ?? [],
+                                            seriesLoading: model.positionSeriesLoading.contains(position.symbol),
                                             rangeLabel: model.positionSeriesRangeLabel,
                                             privacy: model.settings.privacyMode,
                                             isTestnet: model.settings.testnet,
@@ -436,7 +438,7 @@ struct ExpandedWidgetView: View {
                     if keyError {
                         actions.openSettings()
                     } else {
-                        Task { await model.refresh() }
+                        Task { await model.refresh(force: true) }
                     }
                 }
                 .buttonStyle(.plain)
@@ -578,7 +580,7 @@ struct CompactWidgetView: View {
         .animation(.easeInOut(duration: 0.25), value: pnlColor)
         .animation(.easeInOut(duration: 0.25), value: model.settings.privacyMode)
         .contextMenu {
-            Button("立即刷新") { Task { await model.refresh() } }
+            Button("立即刷新") { Task { await model.refresh(force: true) } }
             Button("展开悬浮窗") { model.toggleCompact() }
             Button("设置…") { actions.openSettings() }
             Button("隐藏悬浮窗") { actions.hide() }
@@ -617,6 +619,7 @@ struct CompactWidgetView: View {
 struct PositionRow: View, Equatable {
     let position: Position
     let series: [Double]
+    let seriesLoading: Bool
     let rangeLabel: String
     let privacy: Bool
     let isTestnet: Bool
@@ -626,6 +629,7 @@ struct PositionRow: View, Equatable {
     static func == (lhs: PositionRow, rhs: PositionRow) -> Bool {
         lhs.position == rhs.position
             && lhs.series == rhs.series
+            && lhs.seriesLoading == rhs.seriesLoading
             && lhs.rangeLabel == rhs.rangeLabel
             && lhs.privacy == rhs.privacy
             && lhs.isTestnet == rhs.isTestnet
@@ -639,8 +643,10 @@ struct PositionRow: View, Equatable {
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundColor(Theme.text)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.85)
+                    .minimumScaleFactor(0.75)
                     .truncationMode(.tail)
+                    .frame(maxWidth: 68, alignment: .leading)
+                    .layoutPriority(1)
                 Text(position.side.label)
                     .font(.system(size: 8.5, weight: .bold))
                     .foregroundColor(position.side.color)
@@ -681,7 +687,7 @@ struct PositionRow: View, Equatable {
                     RoundedRectangle(cornerRadius: 1)
                         .fill(Theme.separator)
                         .frame(width: 62, height: 1.5)
-                    Text("--")
+                    Text(seriesLoading ? "···" : "--")
                         .font(.system(size: 8, weight: .medium).monospacedDigit())
                         .foregroundColor(Theme.dim)
                         .frame(width: 52, alignment: .trailing)

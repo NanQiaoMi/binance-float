@@ -176,7 +176,7 @@ struct SettingsView: View {
                     .disabled(model.isTesting || !model.credentialsOK)
 
                     Button("立即刷新") {
-                        Task { await model.refresh() }
+                        Task { await model.refresh(force: true) }
                     }
                     .disabled(model.isRefreshing)
 

@@ -184,7 +184,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     }
 
     @objc private func refreshNow() {
-        Task { await model.refresh() }
+        Task { await model.refresh(force: true) }
     }
 
     @objc private func togglePrivacy() {

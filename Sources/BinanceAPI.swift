@@ -53,7 +53,9 @@ struct BinanceAPIError: LocalizedError {
             switch u.code {
             case .timedOut:
                 return "连接币安超时，请检查网络或代理设置。"
-            case .cannotConnectToHost, .cannotFindHost, .networkConnectionLost, .dnsLookupFailed:
+            case .cannotFindHost, .dnsLookupFailed:
+                return "无法解析币安域名（DNS 失败），请检查 DNS 或开启代理。"
+            case .cannotConnectToHost, .networkConnectionLost:
                 return "无法连接币安，请检查网络或代理设置。"
             case .notConnectedToInternet:
                 return "网络似乎未连接。"
@@ -255,7 +257,9 @@ final class BinanceAPI {
             switch u.code {
             case .timedOut:
                 return custom ? "通过代理 \(endpoint) 连接币安超时，请检查代理是否正常。" : "连接币安超时，请检查网络或系统代理。"
-            case .cannotConnectToHost, .cannotFindHost, .networkConnectionLost, .dnsLookupFailed:
+            case .cannotFindHost, .dnsLookupFailed:
+                return custom ? "无法通过代理 \(endpoint) 解析币安域名，请检查代理 DNS。" : "无法解析币安域名（DNS 失败），请检查 DNS 或开启代理。"
+            case .cannotConnectToHost, .networkConnectionLost:
                 return custom ? "无法通过代理 \(endpoint) 连接币安，请检查代理设置。" : "无法连接币安，请检查网络或系统代理。"
             case .notConnectedToInternet:
                 return "网络似乎未连接。"

@@ -221,7 +221,7 @@ final class FloatingPanelController {
             panel.orderFrontRegardless()
             syncLayout()
         }
-        Task { await model.refresh() }
+        Task { await model.refresh(force: true) }
     }
 
     func hide() {
