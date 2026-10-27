@@ -22,6 +22,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var positionSeriesLoading: Set<String> = []
     @Published private(set) var autoRetryScheduled = false
     @Published private(set) var activeAnomaly: AnomalyBatch?
+    @Published private(set) var anomalyHistory: [AnomalyItem] = []
 
     @Published var isTransitioning = false
 
@@ -57,6 +58,7 @@ final class AppModel: ObservableObject {
     private var networkFailureStreak = 0
     private var lastAnomalyAt: [String: Date] = [:]
     private var anomalyClearTask: Task<Void, Never>?
+    private let anomalyHistoryStore = AnomalyHistoryStore.shared
 
     init() {
         var loaded = AppSettings.load()
@@ -121,6 +123,7 @@ final class AppModel: ObservableObject {
         started = true
         currentHistoryTestnet = settings.testnet
         history = historyStore.load(testnet: currentHistoryTestnet)
+        anomalyHistory = anomalyHistoryStore.load()
         lastHistoryCompact = Date().timeIntervalSince1970
         lastHistorySave = 0
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
@@ -329,6 +332,11 @@ final class AppModel: ObservableObject {
     private func presentAnomalies(_ items: [AnomalyItem]) {
         let batch = AnomalyBatch(items: items, at: Date())
         activeAnomaly = batch
+        anomalyHistory.insert(contentsOf: items, at: 0)
+        if anomalyHistory.count > AnomalyHistoryStore.maxEntries {
+            anomalyHistory = Array(anomalyHistory.prefix(AnomalyHistoryStore.maxEntries))
+        }
+        anomalyHistoryStore.save(anomalyHistory)
         anomalyClearTask?.cancel()
         anomalyClearTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 12_000_000_000)
@@ -341,6 +349,12 @@ final class AppModel: ObservableObject {
     func dismissAnomaly() {
         anomalyClearTask?.cancel()
         activeAnomaly = nil
+    }
+
+    @MainActor
+    func clearAnomalyHistory() {
+        anomalyHistory = []
+        anomalyHistoryStore.clear()
     }
 
     private func startTimer() {

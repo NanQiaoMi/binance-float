@@ -1,14 +1,14 @@
 import Foundation
 
 /// One detected abnormal move between two polls.
-enum AnomalyKind: String, Equatable {
+enum AnomalyKind: String, Codable, Equatable {
     case price = "价格波动"
     case pnl = "浮盈波动"
     case priceAndPnl = "价格 + 浮盈"
     case liquidation = "接近强平"
 }
 
-struct AnomalyItem: Identifiable, Equatable {
+struct AnomalyItem: Identifiable, Equatable, Codable {
     let id: UUID
     let symbol: String
     let side: PositionSide

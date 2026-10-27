@@ -1,6 +1,6 @@
 import SwiftUI
 
-enum PositionSide: String {
+enum PositionSide: String, Codable {
     case long = "LONG"
     case short = "SHORT"
 

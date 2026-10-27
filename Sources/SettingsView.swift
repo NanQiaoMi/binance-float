@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 struct SettingsView: View {
     @ObservedObject var model: AppModel
     @State private var confirmClearHistory = false
+    @State private var showAnomalyHistory = false
     @AppStorage("ShowChartDotsV1") private var showChartDots = true
     @AppStorage("AlwaysAnimateTransitions") private var alwaysAnimateTransitions = true
     @AppStorage("AnomalyAlertsV1") private var anomalyAlerts = true
@@ -45,6 +46,9 @@ struct SettingsView: View {
             Button("清除", role: .destructive) { model.clearHistory() }
         } message: {
             Text("曲线将从下一次采样重新开始，已记录的历史无法恢复。")
+        }
+        .sheet(isPresented: $showAnomalyHistory) {
+            AnomalyHistoryView(model: model)
         }
     }
 
@@ -295,6 +299,28 @@ struct SettingsView: View {
                             .font(.system(size: 9))
                             .foregroundColor(Theme.dim)
                     }
+                }
+
+                HStack(spacing: 6) {
+                    Button {
+                        showAnomalyHistory = true
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "clock.arrow.circlepath")
+                                .font(.system(size: 9))
+                            Text("最近异动")
+                                .font(.system(size: 9.5, weight: .semibold))
+                        }
+                        .foregroundColor(Theme.text)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(RoundedRectangle(cornerRadius: Radius.tag).fill(Theme.controlFill))
+                    }
+                    .buttonStyle(.plain)
+                    Spacer()
+                    Text("\(model.anomalyHistory.count) 条")
+                        .font(.system(size: 9).monospacedDigit())
+                        .foregroundColor(Theme.dim)
                 }
 
                 Text("同一持仓在冷却时间内只提醒一次；详细异动显示在面板底部，隐私模式自动隐藏金额。")
@@ -550,4 +576,123 @@ struct SettingRow<Content: View>: View {
             content()
         }
     }
+}
+
+
+// MARK: - Anomaly history
+
+struct AnomalyHistoryView: View {
+    @ObservedObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("最近异动")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(Theme.text)
+                    Text("\(model.anomalyHistory.count) 条 · 仅保存在本机")
+                        .font(.system(size: 9))
+                        .foregroundColor(Theme.dim)
+                }
+                Spacer()
+                Button("清除") {
+                    model.clearAnomalyHistory()
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 9.5))
+                .foregroundColor(Theme.red)
+                .disabled(model.anomalyHistory.isEmpty)
+
+                Button("完成") { dismiss() }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 9.5))
+                    .foregroundColor(Theme.text)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(RoundedRectangle(cornerRadius: Radius.tag).fill(Theme.controlFill))
+            }
+            .padding(16)
+
+            Divider().overlay(Theme.separator)
+
+            if model.anomalyHistory.isEmpty {
+                VStack(spacing: 6) {
+                    Image(systemName: "bolt.slash")
+                        .font(.system(size: 18))
+                        .foregroundColor(Theme.dim)
+                    Text("还没有异动记录")
+                        .font(.system(size: 11))
+                        .foregroundColor(Theme.sub)
+                    Text("轮询检测到大浮动后会自动记录")
+                        .font(.system(size: 9.5))
+                        .foregroundColor(Theme.dim)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView(.vertical, showsIndicators: false) {
+                    LazyVStack(spacing: 0) {
+                        ForEach(model.anomalyHistory) { item in
+                            historyRow(item)
+                            Divider().overlay(Theme.separator).padding(.leading, 16)
+                        }
+                    }
+                }
+            }
+        }
+        .frame(width: 440, height: 480)
+        .background(Theme.settingsBackground)
+        .preferredColorScheme(.light)
+    }
+
+    private func historyRow(_ item: AnomalyItem) -> some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 4) {
+                    Text(item.symbol)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(Theme.text)
+                    Text(item.side.label)
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundColor(item.side.color)
+                }
+                Text(Self.timeFormatter.string(from: item.at))
+                    .font(.system(size: 8).monospacedDigit())
+                    .foregroundColor(Theme.dim)
+            }
+            Spacer(minLength: 4)
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(String(format: "%+.2f%%", item.priceChangePct))
+                    .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                    .foregroundColor(item.favorable ? Theme.green : Theme.red)
+                Text(item.intervalText + " · " + item.kind.rawValue)
+                    .font(.system(size: 8))
+                    .foregroundColor(Theme.dim)
+            }
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(model.settings.privacyMode ? "••••" : Fmt.money(item.pnlDelta, signed: true))
+                    .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                    .foregroundColor(item.pnlDelta >= 0 ? Theme.green : Theme.red)
+                if item.kind == .liquidation, let dist = item.liquidationDistancePct {
+                    Text(String(format: "强平 %.1f%%", dist))
+                        .font(.system(size: 8).monospacedDigit())
+                        .foregroundColor(Theme.amber)
+                } else {
+                    Text(item.favorable ? "顺向" : "逆向")
+                        .font(.system(size: 8))
+                        .foregroundColor(Theme.dim)
+                }
+            }
+            .frame(width: 70, alignment: .trailing)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 7)
+    }
+
+    private static let timeFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "MM-dd HH:mm:ss"
+        return f
+    }()
 }
