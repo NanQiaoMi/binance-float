@@ -54,6 +54,26 @@ struct Position: Identifiable, Equatable {
     var pnlColor: Color { isProfit ? Theme.green : Theme.red }
 }
 
+enum PositionSort: String, CaseIterable, Identifiable {
+    case exchange
+    case pnl
+    case roe
+    case liquidation
+    case symbol
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .exchange: return "默认顺序"
+        case .pnl: return "按浮盈大小"
+        case .roe: return "按 ROE 大小"
+        case .liquidation: return "按强平距离"
+        case .symbol: return "按品种名"
+        }
+    }
+}
+
 struct AccountSnapshot {
     let equity: Double
     let walletBalance: Double

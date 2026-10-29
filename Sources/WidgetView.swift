@@ -82,9 +82,31 @@ struct ExpandedWidgetView: View {
     @ObservedObject var model: AppModel
     let actions: WidgetActions
     @State private var hoveredPositionID: String?
+    @AppStorage("PositionSortV1") private var positionSortRaw = PositionSort.exchange.rawValue
+
+    private var positionSort: PositionSort {
+        PositionSort(rawValue: positionSortRaw) ?? .exchange
+    }
 
     private var positions: [Position] {
-        model.portfolio?.positions ?? []
+        let list = model.portfolio?.positions ?? []
+        switch positionSort {
+        case .exchange:
+            return list
+        case .pnl:
+            return list.sorted { abs($0.unrealizedPnL) > abs($1.unrealizedPnL) }
+        case .roe:
+            return list.sorted { abs($0.roe) > abs($1.roe) }
+        case .liquidation:
+            return list.sorted {
+                ($0.liquidationDistancePct ?? Double.greatestFiniteMagnitude) <
+                ($1.liquidationDistancePct ?? Double.greatestFiniteMagnitude)
+            }
+        case .symbol:
+            return list.sorted {
+                $0.displaySymbol.localizedStandardCompare($1.displaySymbol) == .orderedAscending
+            }
+        }
     }
 
     private var statusColor: Color {
@@ -325,9 +347,32 @@ struct ExpandedWidgetView: View {
     private var positionsSection: some View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
-                Text("持仓")
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundColor(Theme.sub)
+                Menu {
+                    ForEach(PositionSort.allCases) { sort in
+                        Button {
+                            positionSortRaw = sort.rawValue
+                        } label: {
+                            if sort == positionSort {
+                                Label(sort.label, systemImage: "checkmark")
+                            } else {
+                                Text(sort.label)
+                            }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 3) {
+                        Text("持仓")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundColor(Theme.sub)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 6, weight: .bold))
+                            .foregroundColor(Theme.dim)
+                    }
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("选择持仓排序方式")
                 Text("\(positions.count)")
                     .font(.system(size: 9, weight: .semibold).monospacedDigit())
                     .foregroundColor(Theme.sub)
@@ -396,6 +441,11 @@ struct ExpandedWidgetView: View {
                         }
                     }
                     .onChange(of: positions.count) { _ in
+                        DispatchQueue.main.async {
+                            proxy.scrollTo("positions-top", anchor: .top)
+                        }
+                    }
+                    .onChange(of: positionSortRaw) { _ in
                         DispatchQueue.main.async {
                             proxy.scrollTo("positions-top", anchor: .top)
                         }
