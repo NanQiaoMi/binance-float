@@ -182,10 +182,7 @@ struct ExpandedWidgetView: View {
 
     private var header: some View {
         HStack(spacing: 4) {
-            Circle()
-                .fill(statusColor)
-                .frame(width: 6, height: 6)
-                .shadow(color: statusColor.opacity(0.85), radius: 4)
+            StatusIndicator(status: model.status)
             Text("币安合约")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundColor(Theme.text)
@@ -234,7 +231,7 @@ struct ExpandedWidgetView: View {
                             .font(.system(size: 26, weight: .semibold, design: .rounded).monospacedDigit())
                             .foregroundColor(Theme.text)
                     } else if let account = model.portfolio?.account {
-                        AnimatedMoneyText(value: account.equity)
+                        AnimatedMoneyText(value: account.equity, enableTickFlash: true, hero: true)
                             .font(.system(size: 27, weight: .semibold, design: .rounded).monospacedDigit())
                             .foregroundColor(Theme.text)
                             .minimumScaleFactor(0.72)
@@ -263,12 +260,12 @@ struct ExpandedWidgetView: View {
                             .foregroundColor(pnlColor)
                             .frame(width: 94, alignment: .trailing)
                     } else if let account = model.portfolio?.account {
-                        AnimatedMoneyText(value: account.unrealizedPnL, signed: true)
+                        AnimatedMoneyText(value: account.unrealizedPnL, signed: true, enableTickFlash: true)
                             .font(.system(size: 18, weight: .semibold, design: .rounded).monospacedDigit())
                             .foregroundColor(pnlColor)
                             .minimumScaleFactor(0.78)
                             .frame(width: 94, alignment: .trailing)
-                        AnimatedPercentText(value: account.pnlPct)
+                        AnimatedPercentText(value: account.pnlPct, enableTickFlash: true)
                             .font(.system(size: 9.5, weight: .semibold, design: .rounded).monospacedDigit())
                             .foregroundColor(pnlColor)
                             .minimumScaleFactor(0.8)
@@ -615,10 +612,7 @@ struct CompactWidgetView: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Circle()
-                .fill(statusColor)
-                .frame(width: 6, height: 6)
-                .shadow(color: statusColor.opacity(0.8), radius: 4)
+            StatusIndicator(status: model.status)
 
             if model.activeAnomaly != nil {
                 Image(systemName: "bolt.fill")
@@ -636,10 +630,10 @@ struct CompactWidgetView: View {
                             .font(.system(size: 13.5, weight: .semibold, design: .rounded).monospacedDigit())
                             .foregroundColor(pnlColor)
                     } else if let account {
-                        AnimatedMoneyText(value: account.unrealizedPnL, signed: true)
+                        AnimatedMoneyText(value: account.unrealizedPnL, signed: true, enableTickFlash: true)
                             .font(.system(size: 13.5, weight: .semibold, design: .rounded).monospacedDigit())
                             .foregroundColor(pnlColor)
-                        AnimatedPercentText(value: account.pnlPct)
+                        AnimatedPercentText(value: account.pnlPct, enableTickFlash: true)
                             .font(.system(size: 9, weight: .medium, design: .rounded).monospacedDigit())
                             .foregroundColor(pnlColor)
                     } else {
@@ -725,7 +719,7 @@ struct PositionRow: View, Equatable {
     let position: Position
     let series: [Double]
     let seriesLoading: Bool
-    let anomaly: AnomalyItem?
+    var anomaly: AnomalyItem? = nil
     let rangeLabel: String
     let privacy: Bool
     let isTestnet: Bool
@@ -814,7 +808,7 @@ struct PositionRow: View, Equatable {
                         .foregroundColor(position.pnlColor)
                         .frame(width: 70, alignment: .trailing)
                 } else {
-                    AnimatedMoneyText(value: position.unrealizedPnL, signed: true)
+                    AnimatedMoneyText(value: position.unrealizedPnL, signed: true, enableTickFlash: true)
                         .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
                         .foregroundColor(position.pnlColor)
                         .minimumScaleFactor(0.8)
@@ -826,7 +820,7 @@ struct PositionRow: View, Equatable {
                         .foregroundColor(position.pnlColor.opacity(0.9))
                         .frame(width: 46, alignment: .trailing)
                 } else {
-                    AnimatedROEText(value: position.roe)
+                    AnimatedROEText(value: position.roe, enableTickFlash: true)
                         .font(.system(size: 9, weight: .medium).monospacedDigit())
                         .foregroundColor(position.pnlColor.opacity(0.9))
                         .minimumScaleFactor(0.75)
@@ -834,20 +828,43 @@ struct PositionRow: View, Equatable {
                 }
             }
             HStack(spacing: 4) {
-                Text(privacy
-                     ? "•••• @ •••• → ••••"
-                     : "\(Fmt.qty(position.quantity)) @ \(Fmt.price(position.entryPrice)) → \(Fmt.price(position.markPrice))")
-                    .font(.system(size: 9.5, design: .monospaced))
-                    .foregroundColor(Theme.sub)
+                if privacy {
+                    Text("•••• @ •••• → ••••")
+                        .font(.system(size: 9.5, design: .monospaced))
+                        .foregroundColor(Theme.sub)
+                        .lineLimit(1)
+                } else {
+                    HStack(spacing: 3) {
+                        Text("\(Fmt.qty(position.quantity)) @ \(Fmt.price(position.entryPrice)) →")
+                            .font(.system(size: 9.5, design: .monospaced))
+                            .foregroundColor(Theme.sub)
+                        AnimatedPriceText(value: position.markPrice, enableTickFlash: true)
+                            .font(.system(size: 9.5, design: .monospaced).monospacedDigit())
+                            .foregroundColor(Theme.text)
+                    }
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
+                }
                 Spacer(minLength: 6)
                 if position.liquidationPrice > 0, position.liquidationPrice < 1e12 {
-                    Text(privacy ? "强平 ••••" : "强平 \(Fmt.price(position.liquidationPrice))")
-                        .font(.system(size: 9, design: .monospaced))
-                        .foregroundColor(privacy ? Theme.dim : liqColor)
+                    if privacy {
+                        Text("强平 ••••")
+                            .font(.system(size: 9, design: .monospaced))
+                            .foregroundColor(Theme.dim)
+                            .minimumScaleFactor(0.8)
+                            .lineLimit(1)
+                    } else {
+                        HStack(spacing: 2) {
+                            Text("强平")
+                                .font(.system(size: 9, design: .monospaced))
+                                .foregroundColor(liqColor.opacity(0.85))
+                            AnimatedPriceText(value: position.liquidationPrice)
+                                .font(.system(size: 9, design: .monospaced).monospacedDigit())
+                                .foregroundColor(liqColor)
+                        }
                         .minimumScaleFactor(0.8)
                         .lineLimit(1)
+                    }
                 }
             }
         }
@@ -926,6 +943,49 @@ struct PositionRow: View, Equatable {
     }
 }
 
+struct StatusIndicator: View {
+    let status: LoadStatus
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pulsing = false
+
+    private var statusColor: Color {
+        switch status {
+        case .live: return Theme.green
+        case .connecting: return Theme.amber
+        case .failed, .degraded: return Theme.red
+        case .idle: return Theme.dim
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            if !reduceMotion && status == .live {
+                Circle()
+                    .stroke(Theme.green.opacity(pulsing ? 0 : 0.45), lineWidth: 1.2)
+                    .frame(width: 10, height: 10)
+                    .scaleEffect(pulsing ? 1.55 : 0.9)
+            } else if !reduceMotion && status == .connecting {
+                Circle()
+                    .fill(Theme.amber.opacity(pulsing ? 0.15 : 0.45))
+                    .frame(width: 10, height: 10)
+                    .scaleEffect(pulsing ? 1.3 : 0.9)
+            }
+            Circle()
+                .fill(statusColor)
+                .frame(width: 6, height: 6)
+                .shadow(color: statusColor.opacity(0.85), radius: 3)
+        }
+        .frame(width: 12, height: 12)
+        .onAppear {
+            if !reduceMotion {
+                withAnimation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true)) {
+                    pulsing = true
+                }
+            }
+        }
+    }
+}
+
 struct IconButton: View {
     let symbol: String
     let help: String
@@ -942,10 +1002,11 @@ struct IconButton: View {
                 .background(
                     Circle().fill(hovered ? Theme.hover : Color.clear)
                 )
+                .scaleEffect(hovered ? 1.06 : 1.0)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .animation(Motion.hover, value: hovered)
+        .animation(.spring(response: 0.24, dampingFraction: 0.8), value: hovered)
         .animation(.easeInOut(duration: 0.16), value: active)
         .onHover { hovered = $0 }
         .help(help)

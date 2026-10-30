@@ -1,151 +1,208 @@
 import SwiftUI
 import Foundation
 
-/// Quiet-crossfade number for secondary metrics (stats, rows, chart delta).
+/// Subtle flash glow modifier for active numerical updates.
+struct TickFlashModifier: ViewModifier {
+    let text: String
+    let value: Double
+    let enabled: Bool
+
+    @State private var previousValue: Double? = nil
+    @State private var previousText: String? = nil
+    @State private var flashOpacity: Double = 0
+    @State private var flashColor: Color = .clear
+    @State private var resetTask: Task<Void, Never>? = nil
+
+    func body(content: Content) -> some View {
+        content
+            .background(
+                RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+                    .fill(flashColor.opacity(flashOpacity))
+                    .padding(.horizontal, -3)
+                    .padding(.vertical, -1)
+            )
+            .onChange(of: text) { newText in
+                guard enabled, let prevText = previousText, prevText != newText, let prevVal = previousValue else {
+                    previousText = newText
+                    previousValue = value
+                    return
+                }
+                flashColor = value >= prevVal ? Theme.green : Theme.red
+                flashOpacity = 0.22
+                previousText = newText
+                previousValue = value
+                resetTask?.cancel()
+                resetTask = Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 400_000_000)
+                    if !Task.isCancelled {
+                        withAnimation(.easeOut(duration: 0.35)) {
+                            flashOpacity = 0
+                        }
+                    }
+                }
+            }
+            .onAppear {
+                if previousText == nil { previousText = text }
+                if previousValue == nil { previousValue = value }
+            }
+    }
+}
+
+/// Native numeric rolling text for monetary amounts with Apple system transition.
 struct AnimatedMoneyText: View {
     var value: Double
     var decimals: Int = 2
     var signed: Bool = false
+    var enableTickFlash: Bool = false
+    var hero: Bool = false
 
-    var body: some View {
-        Text(signed
-             ? Fmt.money(value, decimals: decimals, signed: true)
-             : Fmt.money(value, decimals: decimals))
-            .contentTransition(.opacity)
-            .animation(Motion.quietNumber, value: value)
-    }
-}
-
-struct AnimatedPercentText: View {
-    var value: Double
-    var signed: Bool = true
-    var decimals: Int = 2
-
-    var body: some View {
-        Text(Fmt.pct(value, signed: signed, decimals: decimals))
-            .contentTransition(.opacity)
-            .animation(Motion.quietNumber, value: value)
-    }
-}
-
-struct AnimatedROEText: View {
-    var value: Double
-
-    var body: some View {
-        Text(Fmt.roe(value))
-            .contentTransition(.opacity)
-            .animation(Motion.quietNumber, value: value)
-    }
-}
-
-/// Primary number motion: only changed digits move. Each changed digit slides
-/// out/in vertically, fades, gets a tiny blur, and starts slightly after the
-/// digit to its right (ones digit first) for an Apple-like cascade.
-struct MorphNumberText: View {
-    var value: Double
-    var decimals: Int = 2
-    var signed: Bool = false
-    var lift: CGFloat = 2.5
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var previousValue: Double
-
-    init(value: Double, decimals: Int = 2, signed: Bool = false, lift: CGFloat = 2.5) {
-        self.value = value
-        self.decimals = decimals
-        self.signed = signed
-        self.lift = lift
-        _previousValue = State(initialValue: value)
-    }
+    @State private var previousValue: Double? = nil
 
     private var text: String {
         signed ? Fmt.money(value, decimals: decimals, signed: true)
                : Fmt.money(value, decimals: decimals)
     }
 
+    private var countsDown: Bool {
+        guard let prev = previousValue else { return false }
+        return value < prev
+    }
+
     var body: some View {
-        if reduceMotion {
-            Text(text)
-                .contentTransition(.opacity)
-                .animation(Motion.quietNumber, value: value)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(text)
-        } else {
-            let direction: CGFloat = value >= previousValue ? 1 : -1
-            let chars = Array(text)
-            HStack(spacing: 0) {
-                ForEach(Array(chars.enumerated()), id: \.offset) { index, char in
-                    if char.isNumber {
-                        FlipDigit(digit: String(char),
-                                  lift: lift,
-                                  direction: direction,
-                                  delay: Double(chars.count - index) * 0.010)
-                    } else {
-                        Text(String(char))
-                    }
-                }
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(text)
+        Text(text)
+            .monospacedDigit()
+            .contentTransition(reduceMotion ? .opacity : .numericText(countsDown: countsDown))
+            .animation(reduceMotion ? Motion.quietNumber : (hero ? Motion.heroNumber : Motion.number), value: value)
+            .modifier(TickFlashModifier(text: text, value: value, enabled: enableTickFlash && !reduceMotion))
             .onChange(of: value) { newValue in
-                // Keep the previous value long enough for the whole cascade to
-                // finish; updating it immediately would flip direction mid-flight.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.42) {
-                    previousValue = newValue
+                previousValue = newValue
+            }
+            .onAppear {
+                if previousValue == nil {
+                    previousValue = value
                 }
             }
-        }
     }
 }
 
-private struct FlipDigit: View {
-    let digit: String
-    let lift: CGFloat
-    let direction: CGFloat
-    let delay: Double
+/// Native numeric rolling text for percentages.
+struct AnimatedPercentText: View {
+    var value: Double
+    var signed: Bool = true
+    var decimals: Int = 2
+    var enableTickFlash: Bool = false
 
-    @State private var last: String
-    @State private var previous: String
-    @State private var animationDirection: CGFloat = 1
-    @State private var progress: CGFloat = 1
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var previousValue: Double? = nil
 
-    init(digit: String, lift: CGFloat, direction: CGFloat, delay: Double) {
-        self.digit = digit
-        self.lift = lift
-        self.direction = direction
-        self.delay = delay
-        _last = State(initialValue: digit)
-        _previous = State(initialValue: digit)
+    private var text: String {
+        Fmt.pct(value, signed: signed, decimals: decimals)
+    }
+
+    private var countsDown: Bool {
+        guard let prev = previousValue else { return false }
+        return value < prev
     }
 
     var body: some View {
-        ZStack {
-            Text("0").opacity(0)
-            if progress < 1 {
-                Text(previous)
-                    .offset(y: -animationDirection * lift * progress)
-                    .opacity(1 - progress)
+        Text(text)
+            .monospacedDigit()
+            .contentTransition(reduceMotion ? .opacity : .numericText(countsDown: countsDown))
+            .animation(reduceMotion ? Motion.quietNumber : Motion.number, value: value)
+            .modifier(TickFlashModifier(text: text, value: value, enabled: enableTickFlash && !reduceMotion))
+            .onChange(of: value) { newValue in
+                previousValue = newValue
             }
-            Text(digit)
-                .offset(y: animationDirection * lift * (1 - progress))
-                .opacity(progress)
-        }
-        .mask(
-            LinearGradient(stops: [
-                .init(color: .clear, location: 0.00),
-                .init(color: .white, location: 0.10),
-                .init(color: .white, location: 0.90),
-                .init(color: .clear, location: 1.00)
-            ], startPoint: .top, endPoint: .bottom)
-        )
-        .onChange(of: digit) { newDigit in
-            guard newDigit != last else { return }
-            previous = last
-            animationDirection = direction
-            last = newDigit
-            progress = 0
-            withAnimation(.easeOut(duration: 0.28).delay(delay)) {
-                progress = 1
+            .onAppear {
+                if previousValue == nil {
+                    previousValue = value
+                }
             }
-        }
+    }
+}
+
+/// Native numeric rolling text for ROE.
+struct AnimatedROEText: View {
+    var value: Double
+    var enableTickFlash: Bool = false
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var previousValue: Double? = nil
+
+    private var text: String {
+        Fmt.roe(value)
+    }
+
+    private var countsDown: Bool {
+        guard let prev = previousValue else { return false }
+        return value < prev
+    }
+
+    var body: some View {
+        Text(text)
+            .monospacedDigit()
+            .contentTransition(reduceMotion ? .opacity : .numericText(countsDown: countsDown))
+            .animation(reduceMotion ? Motion.quietNumber : Motion.number, value: value)
+            .modifier(TickFlashModifier(text: text, value: value, enabled: enableTickFlash && !reduceMotion))
+            .onChange(of: value) { newValue in
+                previousValue = newValue
+            }
+            .onAppear {
+                if previousValue == nil {
+                    previousValue = value
+                }
+            }
+    }
+}
+
+/// Native numeric rolling text for crypto price and liquidation levels.
+struct AnimatedPriceText: View {
+    var value: Double
+    var enableTickFlash: Bool = false
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var previousValue: Double? = nil
+
+    private var text: String {
+        Fmt.price(value)
+    }
+
+    private var countsDown: Bool {
+        guard let prev = previousValue else { return false }
+        return value < prev
+    }
+
+    var body: some View {
+        Text(text)
+            .monospacedDigit()
+            .contentTransition(reduceMotion ? .opacity : .numericText(countsDown: countsDown))
+            .animation(reduceMotion ? Motion.quietNumber : Motion.number, value: value)
+            .modifier(TickFlashModifier(text: text, value: value, enabled: enableTickFlash && !reduceMotion))
+            .onChange(of: value) { newValue in
+                previousValue = newValue
+            }
+            .onAppear {
+                if previousValue == nil {
+                    previousValue = value
+                }
+            }
+    }
+}
+
+/// Backward-compatible primary number text with native hardware-accelerated numeric transitions.
+struct MorphNumberText: View {
+    var value: Double
+    var decimals: Int = 2
+    var signed: Bool = false
+    var lift: CGFloat = 2.5
+    var enableTickFlash: Bool = false
+
+    var body: some View {
+        AnimatedMoneyText(value: value,
+                          decimals: decimals,
+                          signed: signed,
+                          enableTickFlash: enableTickFlash,
+                          hero: true)
     }
 }

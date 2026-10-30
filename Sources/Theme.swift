@@ -34,8 +34,8 @@ enum Theme {
 }
 
 enum Motion {
-    static let number = Animation.easeOut(duration: 0.32)
-    static let heroNumber = Animation.easeOut(duration: 0.32)
+    static let number = Animation.spring(response: 0.30, dampingFraction: 0.88)
+    static let heroNumber = Animation.spring(response: 0.36, dampingFraction: 0.86)
     static let quietNumber = Animation.easeOut(duration: 0.16)
     static let chip = Animation.spring(response: 0.32, dampingFraction: 0.88)
     static let chart = Animation.easeInOut(duration: 0.5)

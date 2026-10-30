@@ -420,9 +420,9 @@ struct EquityChartCard: View {
     }
 
     private func pulseEndpoint() {
-        withAnimation(.easeOut(duration: 0.12)) { dotPulse = true }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-            withAnimation(.easeInOut(duration: 0.30)) { dotPulse = false }
+        withAnimation(.spring(response: 0.22, dampingFraction: 0.65)) { dotPulse = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { dotPulse = false }
         }
     }
 
@@ -519,10 +519,10 @@ struct EquityChartCard: View {
                     .font(.system(size: 8))
                     .foregroundColor(Theme.dim)
                 if metric == .equity {
-                    AnimatedMoneyText(value: data.delta, signed: true)
-                    AnimatedPercentText(value: data.deltaPct)
+                    AnimatedMoneyText(value: data.delta, signed: true, enableTickFlash: true)
+                    AnimatedPercentText(value: data.deltaPct, enableTickFlash: true)
                 } else {
-                    AnimatedMoneyText(value: data.lastValue, signed: true)
+                    AnimatedMoneyText(value: data.lastValue, signed: true, enableTickFlash: true)
                 }
             }
             .font(.system(size: 9.5, weight: .semibold, design: .rounded).monospacedDigit())
