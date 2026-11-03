@@ -60,8 +60,10 @@ struct WidgetView: View {
                 )
         )
         .overlay(alignment: .top) {
-            WindowDragStrip()
-                .frame(height: 10)
+            WindowDragStrip(onDoubleClick: {
+                model.toggleCompact()
+            })
+            .frame(height: 10)
         }
         .preferredColorScheme(.light)
         .contextMenu {
@@ -131,6 +133,7 @@ struct ExpandedWidgetView: View {
     }
 
     private var bannerText: String? {
+        guard hasCredentials else { return nil }
         guard model.status == .failed || model.status == .degraded else { return nil }
         let text = model.lastError ?? "连接异常"
         return model.autoRetryScheduled ? "\(text) · 稍后自动重试" : text
@@ -232,6 +235,12 @@ struct ExpandedWidgetView: View {
                        active: model.settings.privacyMode) {
                 model.togglePrivacy()
             }
+            IconButton(symbol: "arrow.clockwise",
+                       help: model.isRefreshing ? "正在刷新…" : "立即刷新",
+                       active: model.isRefreshing,
+                       spinning: model.isRefreshing) {
+                Task { await model.refresh(force: true) }
+            }
             IconButton(symbol: model.settings.alwaysOnTop ? "pin.fill" : "pin",
                        help: model.settings.alwaysOnTop ? "取消置顶" : "始终置顶",
                        active: model.settings.alwaysOnTop) {
@@ -240,7 +249,7 @@ struct ExpandedWidgetView: View {
             IconButton(symbol: "gearshape", help: "设置") {
                 actions.openSettings()
             }
-            IconButton(symbol: "chevron.down", help: "收起为小窗") {
+            IconButton(symbol: "chevron.down", help: "收起为小窗（或双击顶部）") {
                 model.toggleCompact()
             }
             IconButton(symbol: "xmark", help: "隐藏悬浮窗（仍在菜单栏运行）") {
@@ -248,6 +257,12 @@ struct ExpandedWidgetView: View {
             }
         }
         .frame(height: 24)
+        .contentShape(Rectangle())
+        .simultaneousGesture(
+            TapGesture(count: 2).onEnded {
+                model.toggleCompact()
+            }
+        )
     }
 
     private var hero: some View {
@@ -724,6 +739,11 @@ struct CompactWidgetView: View {
         .padding(.horizontal, 14)
         .frame(width: WidgetMetrics.compactWidth, height: WidgetMetrics.compactHeight)
         .contentShape(Rectangle())
+        .simultaneousGesture(
+            TapGesture(count: 2).onEnded {
+                model.toggleCompact()
+            }
+        )
         .onTapGesture {
             switch model.status {
             case .failed, .degraded:
@@ -918,6 +938,37 @@ struct PositionRow: View, Equatable {
                             .foregroundColor(Theme.dim)
                             .minimumScaleFactor(0.8)
                             .lineLimit(1)
+                    } else if let distance = position.liquidationDistancePct, distance < 10 {
+                        HStack(spacing: 3) {
+                            Text("⚠️ 距 \(String(format: "%.1f%%", distance))")
+                                .font(.system(size: 8, weight: .bold, design: .monospaced))
+                                .foregroundColor(Theme.red)
+                                .padding(.horizontal, 3.5)
+                                .padding(.vertical, 0.5)
+                                .background(Capsule().fill(Theme.red.opacity(0.18)))
+                            Text("强平")
+                                .font(.system(size: 8.5, design: .monospaced))
+                                .foregroundColor(Theme.red.opacity(0.85))
+                            AnimatedPriceText(value: position.liquidationPrice)
+                                .font(.system(size: 8.5, design: .monospaced).monospacedDigit())
+                                .foregroundColor(Theme.red)
+                        }
+                        .minimumScaleFactor(0.75)
+                        .lineLimit(1)
+                    } else if let distance = position.liquidationDistancePct, distance < 20 {
+                        HStack(spacing: 2) {
+                            Text("距 \(String(format: "%.0f%%", distance))")
+                                .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
+                                .foregroundColor(Theme.amber)
+                            Text("· 强平")
+                                .font(.system(size: 8.5, design: .monospaced))
+                                .foregroundColor(Theme.amber.opacity(0.85))
+                            AnimatedPriceText(value: position.liquidationPrice)
+                                .font(.system(size: 8.5, design: .monospaced).monospacedDigit())
+                                .foregroundColor(Theme.amber)
+                        }
+                        .minimumScaleFactor(0.8)
+                        .lineLimit(1)
                     } else {
                         HStack(spacing: 2) {
                             Text("强平")
@@ -949,12 +1000,12 @@ struct PositionRow: View, Equatable {
         .contentShape(Rectangle())
         .onHover { onHover($0) }
         .onTapGesture {
-            guard !isTestnet else { return }
             let urlString: String
             if position.symbol.contains("-") {
-                urlString = "https://www.okx.com/zh-hans/trade-swap/\(position.symbol.lowercased())"
+                let sym = position.symbol.lowercased()
+                urlString = isTestnet ? "https://www.okx.com/zh-hans/trade-swap/\(sym)?demo=1" : "https://www.okx.com/zh-hans/trade-swap/\(sym)"
             } else {
-                urlString = "https://www.binance.com/zh-CN/futures/\(position.symbol)"
+                urlString = isTestnet ? "https://testnet.binancefuture.com/en/futures/\(position.symbol)" : "https://www.binance.com/zh-CN/futures/\(position.symbol)"
             }
             if let url = URL(string: urlString) {
                 NSWorkspace.shared.open(url)
@@ -963,8 +1014,8 @@ struct PositionRow: View, Equatable {
         .help(helpText)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(rowAccessibilityLabel)
-        .accessibilityHint(isTestnet ? "模拟盘不可跳转" : "在浏览器中打开合约")
-        .accessibilityAddTraits(isTestnet ? [] : .isButton)
+        .accessibilityHint(isTestnet ? "在浏览器中打开模拟盘合约" : "在浏览器中打开合约")
+        .accessibilityAddTraits(.isButton)
     }
 
     private var change: Double? {
@@ -985,7 +1036,10 @@ struct PositionRow: View, Equatable {
     }
 
     private var helpText: String {
-        let base = isTestnet ? position.symbol : "在浏览器中打开 \(position.symbol) 合约"
+        var base = (isTestnet ? "模拟盘 · " : "") + "点击在浏览器中打开 \(position.symbol) 交易终端"
+        if let dist = position.liquidationDistancePct {
+            base += "（强平价 \(Fmt.price(position.liquidationPrice))，距当前价 \(String(format: "%.1f%%", dist))）"
+        }
         guard let anomaly else { return base }
         let price = String(format: "%+.2f%%", anomaly.priceChangePct)
         let pnl = privacy ? "浮盈已隐藏" : "浮盈变化 \(Fmt.money(anomaly.pnlDelta, signed: true))"
@@ -1061,6 +1115,7 @@ struct IconButton: View {
     let symbol: String
     let help: String
     var active: Bool = false
+    var spinning: Bool = false
     let action: () -> Void
     @State private var hovered = false
 
@@ -1069,6 +1124,8 @@ struct IconButton: View {
             Image(systemName: symbol)
                 .font(.system(size: 11, weight: .medium))
                 .foregroundColor(active ? Theme.green : (hovered ? Theme.text : Theme.sub))
+                .rotationEffect(.degrees(spinning ? 360 : 0))
+                .animation(spinning ? .linear(duration: 0.85).repeatForever(autoreverses: false) : .default, value: spinning)
                 .frame(width: 24, height: 24)
                 .background(
                     Circle().fill(hovered ? Theme.hover : Color.clear)
@@ -1109,9 +1166,16 @@ struct StatItem: View {
             } else if let value {
                 switch style {
                 case .money:
-                    AnimatedMoneyText(value: value)
-                        .font(.system(size: 10, weight: .medium).monospacedDigit())
-                        .foregroundColor(color)
+                    if abs(value) >= 1_000_000 {
+                        Text(Fmt.compactMoney(value))
+                            .font(.system(size: 10, weight: .medium).monospacedDigit())
+                            .foregroundColor(color)
+                    } else {
+                        AnimatedMoneyText(value: value)
+                            .font(.system(size: 10, weight: .medium).monospacedDigit())
+                            .foregroundColor(color)
+                            .minimumScaleFactor(0.8)
+                    }
                 case .percent:
                     AnimatedPercentText(value: value, signed: false)
                         .font(.system(size: 10, weight: .medium).monospacedDigit())
@@ -1446,8 +1510,16 @@ struct VisualEffectView: NSViewRepresentable {
 }
 
 struct WindowDragStrip: NSViewRepresentable {
+    var onDoubleClick: (() -> Void)? = nil
+
     final class DragView: NSView {
+        var onDoubleClick: (() -> Void)?
+
         override func mouseDown(with event: NSEvent) {
+            if event.clickCount == 2 {
+                onDoubleClick?()
+                return
+            }
             window?.performDrag(with: event)
         }
         override func resetCursorRects() {
@@ -1455,6 +1527,12 @@ struct WindowDragStrip: NSViewRepresentable {
         }
     }
 
-    func makeNSView(context: Context) -> NSView { DragView() }
-    func updateNSView(_ nsView: NSView, context: Context) {}
+    func makeNSView(context: Context) -> DragView {
+        let v = DragView()
+        v.onDoubleClick = onDoubleClick
+        return v
+    }
+    func updateNSView(_ nsView: DragView, context: Context) {
+        nsView.onDoubleClick = onDoubleClick
+    }
 }

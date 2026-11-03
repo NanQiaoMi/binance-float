@@ -108,16 +108,17 @@ final class StatusBarController: NSObject, NSMenuDelegate {
             .foregroundColor: color,
         ])
 
+        let exName = model.settings.exchange.displayName
         if model.settings.privacyMode {
-            button.toolTip = "币安合约 · 隐私模式"
+            button.toolTip = "\(exName)合约 · 隐私模式"
         } else if let account = model.portfolio?.account {
             let positions = model.portfolio?.positions.count ?? 0
             let mode = model.settings.testnet ? "模拟盘" : "实盘"
-            button.toolTip = String(format: "币安合约 %@ · 权益 %.2f USDT · 浮盈 %+.2f USDT · %d 个持仓%@",
-                                    mode, account.equity, account.unrealizedPnL, positions,
+            button.toolTip = String(format: "%@合约 %@ · 权益 %.2f USDT · 浮盈 %+.2f USDT · %d 个持仓%@",
+                                    exName, mode, account.equity, account.unrealizedPnL, positions,
                                     model.status == .degraded ? " · 数据可能已过期" : "")
         } else {
-            button.toolTip = "币安仓位悬浮窗" + (model.lastError.map { " · " + $0 } ?? "")
+            button.toolTip = "\(exName)仓位悬浮窗" + (model.lastError.map { " · " + $0 } ?? "")
         }
     }
 
@@ -152,6 +153,48 @@ final class StatusBarController: NSObject, NSMenuDelegate {
             let errorItem = NSMenuItem(title: String(error.prefix(48)), action: nil, keyEquivalent: "")
             errorItem.isEnabled = false
             menu.addItem(errorItem)
+        }
+
+        if let portfolio = model.portfolio, !portfolio.positions.isEmpty {
+            menu.addItem(.separator())
+            let posHeader = NSMenuItem(title: "持仓明细（点击跳转交易）", action: nil, keyEquivalent: "")
+            posHeader.isEnabled = false
+            menu.addItem(posHeader)
+
+            let isOKX = model.settings.exchange == .okx
+            let isTestnet = model.settings.testnet
+            for pos in portfolio.positions.prefix(8) {
+                let sideTag = pos.side == .long ? "🟢 多" : "🔴 空"
+                let pnlText = model.settings.privacyMode ? "••••" : String(format: "%+.2f", pos.unrealizedPnL)
+                let roeText = model.settings.privacyMode ? "••" : String(format: "%+.1f%%", pos.roe)
+                var liqText = ""
+                if let dist = pos.liquidationDistancePct {
+                    if dist < 10 {
+                        liqText = String(format: " · ⚠️距 %.1f%%", dist)
+                    } else if dist < 20 {
+                        liqText = String(format: " · 距 %.0f%%", dist)
+                    }
+                }
+                let title = "\(sideTag) \(pos.displaySymbol) \(pos.leverage)x  \(pnlText) (\(roeText))\(liqText)"
+                let item = NSMenuItem(title: title, action: #selector(openPositionAction(_:)), keyEquivalent: "")
+                item.target = self
+
+                let urlString: String
+                if isOKX {
+                    let sym = pos.symbol.lowercased()
+                    urlString = isTestnet ? "https://www.okx.com/zh-hans/trade-swap/\(sym)?demo=1" : "https://www.okx.com/zh-hans/trade-swap/\(sym)"
+                } else {
+                    urlString = isTestnet ? "https://testnet.binancefuture.com/en/futures/\(pos.symbol)" : "https://www.binance.com/zh-CN/futures/\(pos.symbol)"
+                }
+                item.representedObject = urlString
+                menu.addItem(item)
+            }
+
+            if portfolio.positions.count > 8 {
+                let more = NSMenuItem(title: "  ...还有 \(portfolio.positions.count - 8) 个持仓", action: nil, keyEquivalent: "")
+                more.isEnabled = false
+                menu.addItem(more)
+            }
         }
         menu.addItem(.separator())
 
@@ -196,9 +239,15 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
         menu.addItem(.separator())
 
-        let quit = NSMenuItem(title: "退出币安悬浮窗", action: #selector(quitApp), keyEquivalent: "q")
+        let quit = NSMenuItem(title: "退出\(model.settings.exchange.displayName)悬浮窗", action: #selector(quitApp), keyEquivalent: "q")
         quit.target = self
         menu.addItem(quit)
+    }
+
+    @objc private func openPositionAction(_ sender: NSMenuItem) {
+        guard let urlString = sender.representedObject as? String,
+              let url = URL(string: urlString) else { return }
+        NSWorkspace.shared.open(url)
     }
 
     @objc private func toggleExchangeAction() {
