@@ -49,6 +49,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panelController.show()
         model.start()
 
+        if CommandLine.arguments.contains("--expand") || ProcessInfo.processInfo.environment["BNF_EXPAND"] == "1" {
+            model.settings.compact = false
+        }
+
+        if let idx = CommandLine.arguments.firstIndex(of: "--symbol"), idx + 1 < CommandLine.arguments.count {
+            let sym = CommandLine.arguments[idx + 1]
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+                self?.model.selectedSymbol = sym
+            }
+        } else if let sym = ProcessInfo.processInfo.environment["BNF_SYMBOL"] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+                self?.model.selectedSymbol = sym
+            }
+        }
+
         if CommandLine.arguments.contains("--settings") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
                 self?.settingsController.show()

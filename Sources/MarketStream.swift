@@ -5,12 +5,14 @@ protocol MarketStreamDelegate: AnyObject {
     func marketStreamDidUpdatePrice(symbol: String, price: Double)
     func marketStreamDidUpdateMarkInfo(symbol: String, markPrice: Double, indexPrice: Double?, fundingRate: Double?, nextFundingTime: Date?)
     func marketStreamDidUpdateTicker(symbol: String, lastPrice: Double, high24h: Double?, low24h: Double?, open24h: Double?, volCcy24h: Double?)
+    func marketStreamDidUpdateOrderBook(symbol: String, bids: [(price: Double, quantity: Double)], asks: [(price: Double, quantity: Double)])
     func marketStreamConnectionStateChanged(isConnected: Bool)
 }
 
 extension MarketStreamDelegate {
     func marketStreamDidUpdateMarkInfo(symbol: String, markPrice: Double, indexPrice: Double?, fundingRate: Double?, nextFundingTime: Date?) {}
     func marketStreamDidUpdateTicker(symbol: String, lastPrice: Double, high24h: Double?, low24h: Double?, open24h: Double?, volCcy24h: Double?) {}
+    func marketStreamDidUpdateOrderBook(symbol: String, bids: [(price: Double, quantity: Double)], asks: [(price: Double, quantity: Double)]) {}
 }
 
 /// Native WebSocket client for real-time market mark price streams (Binance & OKX).
@@ -114,10 +116,12 @@ final class MarketStream: @unchecked Sendable {
                 if let old, old != symbol {
                     self.sendOKXSubscription([old], channel: "tickers", subscribe: false)
                     self.sendOKXSubscription([old], channel: "funding-rate", subscribe: false)
+                    self.sendOKXSubscription([old], channel: "books5", subscribe: false)
                 }
                 if let symbol {
                     self.sendOKXSubscription([symbol], channel: "tickers", subscribe: true)
                     self.sendOKXSubscription([symbol], channel: "funding-rate", subscribe: true)
+                    self.sendOKXSubscription([symbol], channel: "books5", subscribe: true)
                 }
             }
         }
@@ -173,6 +177,7 @@ final class MarketStream: @unchecked Sendable {
             if let focused = focusedSymbol {
                 sendOKXSubscription([focused], channel: "tickers", subscribe: true)
                 sendOKXSubscription([focused], channel: "funding-rate", subscribe: true)
+                sendOKXSubscription([focused], channel: "books5", subscribe: true)
             }
         }
     }
@@ -364,6 +369,28 @@ final class MarketStream: @unchecked Sendable {
                     notifyMarkInfo(symbol: instId, markPrice: 0, indexPrice: nil, fundingRate: rate, nextFundingTime: nextTime)
                 }
             }
+        case "books5":
+            for item in dataList {
+                guard let rawBids = item["bids"] as? [[Any]],
+                      let rawAsks = item["asks"] as? [[Any]] else { continue }
+                let parsedBids = rawBids.compactMap { row -> (price: Double, quantity: Double)? in
+                    guard row.count >= 2 else { return nil }
+                    let p = Double((row[0] as? String) ?? "") ?? (row[0] as? NSNumber)?.doubleValue ?? 0
+                    let q = Double((row[1] as? String) ?? "") ?? (row[1] as? NSNumber)?.doubleValue ?? 0
+                    guard p > 0, q > 0 else { return nil }
+                    return (p, q)
+                }
+                let parsedAsks = rawAsks.compactMap { row -> (price: Double, quantity: Double)? in
+                    guard row.count >= 2 else { return nil }
+                    let p = Double((row[0] as? String) ?? "") ?? (row[0] as? NSNumber)?.doubleValue ?? 0
+                    let q = Double((row[1] as? String) ?? "") ?? (row[1] as? NSNumber)?.doubleValue ?? 0
+                    guard p > 0, q > 0 else { return nil }
+                    return (p, q)
+                }
+                if let focused = focusedSymbol {
+                    notifyOrderBook(symbol: focused, bids: parsedBids, asks: parsedAsks)
+                }
+            }
         default:
             break
         }
@@ -420,6 +447,12 @@ final class MarketStream: @unchecked Sendable {
     private func notifyTicker(symbol: String, lastPrice: Double, high24h: Double?, low24h: Double?, open24h: Double?, volCcy24h: Double?) {
         DispatchQueue.main.async { [weak self] in
             self?.delegate?.marketStreamDidUpdateTicker(symbol: symbol, lastPrice: lastPrice, high24h: high24h, low24h: low24h, open24h: open24h, volCcy24h: volCcy24h)
+        }
+    }
+
+    private func notifyOrderBook(symbol: String, bids: [(price: Double, quantity: Double)], asks: [(price: Double, quantity: Double)]) {
+        DispatchQueue.main.async { [weak self] in
+            self?.delegate?.marketStreamDidUpdateOrderBook(symbol: symbol, bids: bids, asks: asks)
         }
     }
 }

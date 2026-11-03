@@ -206,6 +206,42 @@ final class BinanceAPI {
         }
     }
 
+    /// Fetches micro orderbook (Top 5 Bids and Asks) for a given symbol.
+    func fetchOrderBook(symbol: String, limit: Int = 5, testnet: Bool = false) async throws -> OrderBook {
+        var comps = URLComponents(url: Self.baseURL(testnet: testnet).appendingPathComponent("/fapi/v1/depth"), resolvingAgainstBaseURL: false)
+        comps?.queryItems = [
+            URLQueryItem(name: "symbol", value: symbol),
+            URLQueryItem(name: "limit", value: String(limit))
+        ]
+        guard let url = comps?.url else {
+            throw BinanceAPIError(code: 0, status: 0, apiMessage: "无法构造深度 URL")
+        }
+        let req = URLRequest(url: url)
+        let data = try await perform(req)
+        guard let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let rawBids = obj["bids"] as? [[Any]],
+              let rawAsks = obj["asks"] as? [[Any]] else {
+            throw BinanceAPIError(code: 0, status: 200, apiMessage: "深度数据格式异常")
+        }
+
+        let parsedBids = rawBids.compactMap { row -> (price: Double, quantity: Double)? in
+            guard row.count >= 2 else { return nil }
+            let p = Double((row[0] as? String) ?? "") ?? (row[0] as? NSNumber)?.doubleValue ?? 0
+            let q = Double((row[1] as? String) ?? "") ?? (row[1] as? NSNumber)?.doubleValue ?? 0
+            guard p > 0, q > 0 else { return nil }
+            return (p, q)
+        }
+        let parsedAsks = rawAsks.compactMap { row -> (price: Double, quantity: Double)? in
+            guard row.count >= 2 else { return nil }
+            let p = Double((row[0] as? String) ?? "") ?? (row[0] as? NSNumber)?.doubleValue ?? 0
+            let q = Double((row[1] as? String) ?? "") ?? (row[1] as? NSNumber)?.doubleValue ?? 0
+            guard p > 0, q > 0 else { return nil }
+            return (p, q)
+        }
+
+        return OrderBook.build(symbol: symbol, rawBids: parsedBids, rawAsks: parsedAsks)
+    }
+
     /// Fetches 24hr ticker and funding rate / index price for a given symbol.
     func fetchTicker(symbol: String, testnet: Bool) async throws -> MarketTicker {
         var tickerComps = URLComponents(url: Self.baseURL(testnet: testnet).appendingPathComponent("/fapi/v1/ticker/24hr"), resolvingAgainstBaseURL: false)
@@ -406,6 +442,7 @@ final class BinanceAPI {
             let liq = number(row["liquidationPrice"])
             let lev = Int(number(row["leverage"]))
             let isolated = (row["isolated"] as? Bool) ?? false
+            let adl = (row["adlQuantile"] as? NSNumber)?.intValue ?? Int(number(row["adlQuantile"]))
             positions.append(Position(symbol: symbol,
                                       side: amount < 0 ? .short : .long,
                                       quantity: abs(amount),
@@ -414,7 +451,8 @@ final class BinanceAPI {
                                       unrealizedPnL: pnl,
                                       liquidationPrice: liq,
                                       leverage: lev,
-                                      isolated: isolated))
+                                      isolated: isolated,
+                                      adlQuantile: adl > 0 ? adl : nil))
         }
         positions.sort {
             if abs($0.notional - $1.notional) > 0.01 {

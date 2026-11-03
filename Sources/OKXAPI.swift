@@ -208,6 +208,49 @@ final class OKXAPI {
         return Array(bars)
     }
 
+    /// Fetches micro orderbook (Top 5 Bids and Asks) for a given OKX contract.
+    func fetchOrderBook(symbol: String, limit: Int = 5, testnet: Bool = false) async throws -> OrderBook {
+        var instId = symbol
+        if !instId.contains("-") {
+            if instId.hasSuffix("USDT") {
+                let base = String(instId.dropLast(4))
+                instId = "\(base)-USDT-SWAP"
+            }
+        }
+        var comps = URLComponents(url: Self.baseURL.appendingPathComponent("/api/v5/market/books"), resolvingAgainstBaseURL: false)
+        comps?.queryItems = [
+            URLQueryItem(name: "instId", value: instId),
+            URLQueryItem(name: "sz", value: String(limit))
+        ]
+        guard let url = comps?.url else { throw OKXAPIError(code: "0", status: 0, apiMessage: "URL 错误") }
+        let req = URLRequest(url: url)
+        let data = try await perform(req)
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let list = obj["data"] as? [[String: Any]],
+              let first = list.first,
+              let rawBids = first["bids"] as? [[Any]],
+              let rawAsks = first["asks"] as? [[Any]] else {
+            throw OKXAPIError(code: "0", status: 200, apiMessage: "盘口数据格式异常")
+        }
+
+        let parsedBids = rawBids.compactMap { row -> (price: Double, quantity: Double)? in
+            guard row.count >= 2 else { return nil }
+            let p = Double((row[0] as? String) ?? "") ?? (row[0] as? NSNumber)?.doubleValue ?? 0
+            let q = Double((row[1] as? String) ?? "") ?? (row[1] as? NSNumber)?.doubleValue ?? 0
+            guard p > 0, q > 0 else { return nil }
+            return (p, q)
+        }
+        let parsedAsks = rawAsks.compactMap { row -> (price: Double, quantity: Double)? in
+            guard row.count >= 2 else { return nil }
+            let p = Double((row[0] as? String) ?? "") ?? (row[0] as? NSNumber)?.doubleValue ?? 0
+            let q = Double((row[1] as? String) ?? "") ?? (row[1] as? NSNumber)?.doubleValue ?? 0
+            guard p > 0, q > 0 else { return nil }
+            return (p, q)
+        }
+
+        return OrderBook.build(symbol: symbol, rawBids: parsedBids, rawAsks: parsedAsks)
+    }
+
     /// Fetches 24hr ticker and funding rate for a given OKX contract.
     func fetchTicker(symbol: String, testnet: Bool) async throws -> MarketTicker {
         var instId = symbol
@@ -414,6 +457,7 @@ final class OKXAPI {
             let liqPx = Double((p["liqPx"] as? String) ?? "0") ?? 0
             let lever = Int((p["lever"] as? String) ?? "1") ?? 1
             let mgnMode = (p["mgnMode"] as? String) ?? "cross"
+            let adl = Int((p["adl"] as? String) ?? "")
 
             result.append(Position(
                 symbol: instId,
@@ -424,7 +468,8 @@ final class OKXAPI {
                 unrealizedPnL: upl,
                 liquidationPrice: liqPx,
                 leverage: lever,
-                isolated: mgnMode == "isolated"
+                isolated: mgnMode == "isolated",
+                adlQuantile: adl
             ))
         }
         return result

@@ -18,6 +18,8 @@ struct Position: Identifiable, Equatable {
     let liquidationPrice: Double
     let leverage: Int
     let isolated: Bool
+    var adlQuantile: Int? = nil
+    var maintMargin: Double? = nil
 
     var id: String { symbol + "-" + side.rawValue }
 
@@ -58,6 +60,33 @@ struct Position: Identifiable, Equatable {
     var isProfit: Bool { unrealizedPnL >= 0 }
     var pnlColor: Color { isProfit ? Theme.green : Theme.red }
 
+    var adlRanking: Int {
+        if let q = adlQuantile, q > 0 { return min(5, max(1, q)) }
+        if roe >= 80 && leverage >= 20 { return 5 }
+        if roe >= 40 && leverage >= 10 { return 4 }
+        if roe >= 15 { return 3 }
+        if roe >= 0 { return 2 }
+        return 1
+    }
+
+    var marginRiskPct: Double {
+        if let liqDist = liquidationDistancePct {
+            return max(1.0, min(99.0, 100.0 - liqDist))
+        }
+        return 12.0
+    }
+
+    var marginRiskLevel: (label: String, color: Color) {
+        let r = marginRiskPct
+        if r < 40 {
+            return ("安全", Theme.green)
+        } else if r < 75 {
+            return ("注意", Color(red: 0.96, green: 0.62, blue: 0.04))
+        } else {
+            return ("极危", Theme.red)
+        }
+    }
+
     func updating(markPrice newPrice: Double) -> Position {
         let newPnl: Double
         if symbol.contains("-") {
@@ -78,7 +107,9 @@ struct Position: Identifiable, Equatable {
                         unrealizedPnL: newPnl,
                         liquidationPrice: liquidationPrice,
                         leverage: leverage,
-                        isolated: isolated)
+                        isolated: isolated,
+                        adlQuantile: adlQuantile,
+                        maintMargin: maintMargin)
     }
 }
 
@@ -170,6 +201,74 @@ struct CandleBar: Identifiable, Equatable {
         if latestPrice > high { high = latestPrice }
         if latestPrice < low { low = latestPrice }
         close = latestPrice
+    }
+}
+
+/// A single price level in the micro orderbook ladder.
+struct OrderBookLevel: Identifiable, Equatable {
+    var id: Double { price }
+    let price: Double
+    let quantity: Double
+    var cumulativeQty: Double = 0
+    var depthPercent: Double = 0 // 0.0 to 1.0 (relative to max cumulative in top 5)
+}
+
+/// Micro orderbook snapshot (Top 5 Bids and Top 5 Asks).
+struct OrderBook: Equatable {
+    let symbol: String
+    var bids: [OrderBookLevel] // Bid 1 (highest price) down to Bid 5 (lowest price)
+    var asks: [OrderBookLevel] // Ask 5 (highest price) down to Ask 1 (lowest price)
+    var lastUpdated: Date
+
+    var bestBid: Double? { bids.first?.price }
+    var bestAsk: Double? { asks.last?.price }
+
+    var spread: Double? {
+        guard let a = bestAsk, let b = bestBid, a >= b else { return nil }
+        return a - b
+    }
+
+    var spreadRate: Double? {
+        guard let s = spread, let b = bestBid, b > 0 else { return nil }
+        return (s / b) * 100
+    }
+
+    static func build(symbol: String,
+                      rawBids: [(price: Double, quantity: Double)],
+                      rawAsks: [(price: Double, quantity: Double)]) -> OrderBook {
+        // Sort bids descending by price (highest bid = Bid 1)
+        let sortedBids = rawBids.sorted { $0.price > $1.price }.prefix(5)
+        var bLevels: [OrderBookLevel] = []
+        var bCum: Double = 0
+        for item in sortedBids {
+            bCum += item.quantity
+            bLevels.append(OrderBookLevel(price: item.price, quantity: item.quantity, cumulativeQty: bCum, depthPercent: 0))
+        }
+
+        // Sort asks ascending by price (lowest ask = Ask 1)
+        let sortedAsks = rawAsks.sorted { $0.price < $1.price }.prefix(5)
+        var aLevels: [OrderBookLevel] = []
+        var aCum: Double = 0
+        for item in sortedAsks {
+            aCum += item.quantity
+            aLevels.append(OrderBookLevel(price: item.price, quantity: item.quantity, cumulativeQty: aCum, depthPercent: 0))
+        }
+
+        let maxCum = max(bCum, aCum, 1e-6)
+        for i in 0..<bLevels.count {
+            bLevels[i].depthPercent = min(1.0, bLevels[i].cumulativeQty / maxCum)
+        }
+        for i in 0..<aLevels.count {
+            aLevels[i].depthPercent = min(1.0, aLevels[i].cumulativeQty / maxCum)
+        }
+
+        // For display: reverse asks so Ask 5 (highest price) is at top and Ask 1 (lowest price) is at bottom
+        let displayAsks = Array(aLevels.reversed())
+
+        return OrderBook(symbol: symbol,
+                         bids: bLevels,
+                         asks: displayAsks,
+                         lastUpdated: Date())
     }
 }
 
