@@ -38,6 +38,7 @@ final class AppModel: ObservableObject {
     @Published var showCredentialGuide = false
     @Published var showManualCredentialSheet = false
     @Published var isTransitioning = false
+    @Published var selectedSymbol: String? = nil
 
     @Published var settings: AppSettings {
         didSet {
@@ -100,6 +101,9 @@ final class AppModel: ObservableObject {
         self.marketStream = stream
         self.currentPair = nil
         stream.delegate = self
+        if let sym = env["BNF_SYMBOL"] {
+            self.selectedSymbol = sym
+        }
     }
 
     deinit {
@@ -300,7 +304,7 @@ final class AppModel: ObservableObject {
     }
 
     @MainActor
-    private func refreshPositionSeriesIfNeeded(force: Bool = false) {
+    func refreshPositionSeriesIfNeeded(force: Bool = false) {
         let range = ChartRange(rawValue: UserDefaults.standard.string(forKey: "ChartRangeV1") ?? "") ?? .hour1
         let rangeChanged = positionSeriesRange != range
         if rangeChanged {

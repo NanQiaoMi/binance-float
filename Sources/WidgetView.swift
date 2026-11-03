@@ -15,6 +15,7 @@ enum WidgetMetrics {
     static let compactHeight: CGFloat = 64
     static let chartHeight: CGFloat = 196
     static let bannerHeight: CGFloat = 44
+    static let detailHeight: CGFloat = 580
 
     static func contentHeight(count: Int, hasError: Bool, compact: Bool) -> CGFloat {
         if compact { return compactHeight }
@@ -37,7 +38,15 @@ struct WidgetView: View {
             return pnl >= 0 ? Theme.green : Theme.red
         }()
         Group {
-            if model.settings.compact {
+            if let symbol = model.selectedSymbol {
+                SymbolDetailView(symbol: symbol, model: model, onBack: {
+                    withAnimation(.easeInOut(duration: 0.20)) {
+                        model.selectedSymbol = nil
+                    }
+                })
+                .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity),
+                                        removal: .move(edge: .trailing).combined(with: .opacity)))
+            } else if model.settings.compact {
                 CompactWidgetView(model: model, actions: actions)
                     .transition(.opacity)
             } else {
@@ -467,6 +476,11 @@ struct ExpandedWidgetView: View {
                                                 } else if hoveredPositionID == position.id {
                                                     hoveredPositionID = nil
                                                 }
+                                            },
+                                            onSelect: {
+                                                withAnimation(.easeInOut(duration: 0.20)) {
+                                                    model.selectedSymbol = position.symbol
+                                                }
                                             })
                                     .equatable()
                                 if index < positions.count - 1 {
@@ -821,6 +835,7 @@ struct PositionRow: View, Equatable {
     let isTestnet: Bool
     let hovered: Bool
     let onHover: (Bool) -> Void
+    var onSelect: (() -> Void)? = nil
 
     static func == (lhs: PositionRow, rhs: PositionRow) -> Bool {
         lhs.position == rhs.position
@@ -1011,22 +1026,30 @@ struct PositionRow: View, Equatable {
         .contentShape(Rectangle())
         .onHover { onHover($0) }
         .onTapGesture {
-            let urlString: String
-            if position.symbol.contains("-") {
-                let sym = position.symbol.lowercased()
-                urlString = isTestnet ? "https://www.okx.com/zh-hans/trade-swap/\(sym)?demo=1" : "https://www.okx.com/zh-hans/trade-swap/\(sym)"
+            if let onSelect {
+                onSelect()
             } else {
-                urlString = isTestnet ? "https://testnet.binancefuture.com/en/futures/\(position.symbol)" : "https://www.binance.com/zh-CN/futures/\(position.symbol)"
-            }
-            if let url = URL(string: urlString) {
-                NSWorkspace.shared.open(url)
+                openTradeURL()
             }
         }
         .help(helpText)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(rowAccessibilityLabel)
-        .accessibilityHint(isTestnet ? "在浏览器中打开模拟盘合约" : "在浏览器中打开合约")
+        .accessibilityHint(isTestnet ? "查看模拟盘合约详情" : "查看合约专属详情")
         .accessibilityAddTraits(.isButton)
+    }
+
+    private func openTradeURL() {
+        let urlString: String
+        if position.symbol.contains("-") {
+            let sym = position.symbol.lowercased()
+            urlString = isTestnet ? "https://www.okx.com/zh-hans/trade-swap/\(sym)?demo=1" : "https://www.okx.com/zh-hans/trade-swap/\(sym)"
+        } else {
+            urlString = isTestnet ? "https://testnet.binancefuture.com/en/futures/\(position.symbol)" : "https://www.binance.com/zh-CN/futures/\(position.symbol)"
+        }
+        if let url = URL(string: urlString) {
+            NSWorkspace.shared.open(url)
+        }
     }
 
     private var change: Double? {

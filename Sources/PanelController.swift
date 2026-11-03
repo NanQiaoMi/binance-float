@@ -96,6 +96,10 @@ final class FloatingPanelController {
                 self?.syncLayout(animated: true)
             }
             .store(in: &cancellables)
+        model.$selectedSymbol
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.syncLayout(animated: true) }
+            .store(in: &cancellables)
 
     }
 
@@ -238,6 +242,9 @@ final class FloatingPanelController {
     // MARK: - Layout
 
     private var desiredSize: NSSize {
+        if model.selectedSymbol != nil {
+            return NSSize(width: WidgetMetrics.expandedWidth, height: WidgetMetrics.detailHeight)
+        }
         if model.settings.compact {
             return NSSize(width: WidgetMetrics.compactWidth, height: WidgetMetrics.compactHeight)
         }
