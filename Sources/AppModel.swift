@@ -205,6 +205,10 @@ final class AppModel: ObservableObject {
         } else {
             credentialsOK = false
             credentialsStatusText = settings.testnet ? "缺少\(exName)模拟盘密钥" : "缺少\(exName)实盘密钥"
+            if portfolio == nil {
+                status = .idle
+                lastError = nil
+            }
         }
     }
 
@@ -215,10 +219,11 @@ final class AppModel: ObservableObject {
         guard started, !isRefreshing, panelVisible else { return }
         if !force, let next = nextRetryAt, Date() < next { return }
         guard let pair = currentPair else {
-            if status != .failed {
-                status = .failed
-                lastError = "还没有可用的 API 密钥。"
+            if status != .idle {
+                status = .idle
             }
+            lastError = nil
+            autoRetryScheduled = false
             return
         }
         isRefreshing = true
