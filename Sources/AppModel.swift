@@ -24,6 +24,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var activeAnomaly: AnomalyBatch?
     @Published private(set) var anomalyHistory: [AnomalyItem] = []
 
+    @Published var showCredentialGuide = false
+    @Published var showManualCredentialSheet = false
     @Published var isTransitioning = false
 
     @Published var settings: AppSettings {
@@ -520,13 +522,15 @@ final class AppModel: ObservableObject {
         guard !isImporting else { return false }
         status = .connecting
         do {
-            let imported = try await importAndValidate(url: url, persist: true)
+            let candidates = try store.candidates(from: url)
+            let imported = try await importAndValidateCandidates(candidates, sourceLabel: url.path, persist: true)
             stored = imported
             credentialSourcePath = url.path
             selectPair()
             guard currentPair != nil else {
                 status = .failed
-                lastError = settings.testnet ? "该文件中没有模拟盘密钥。" : "该文件中没有实盘密钥。"
+                let exName = settings.exchange.displayName
+                lastError = settings.testnet ? "该文件中没有\(exName)模拟盘密钥。" : "该文件中没有\(exName)实盘密钥。"
                 return false
             }
             status = .connecting
@@ -546,64 +550,163 @@ final class AppModel: ObservableObject {
         _ = await importCredentials(from: store.defaultImportURL)
     }
 
+    @discardableResult
+    @MainActor
+    func importFromClipboard() async -> Bool {
+        guard !isImporting else { return false }
+        guard let text = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
+            importWarning = "剪贴板为空，请先在网页或文本中复制 API 密钥。"
+            return false
+        }
+        status = .connecting
+        do {
+            let candidates = try store.candidates(fromText: text)
+            let imported = try await importAndValidateCandidates(candidates, sourceLabel: "剪贴板导入", persist: true)
+            stored = imported
+            credentialSourcePath = "剪贴板导入"
+            selectPair()
+            guard currentPair != nil else {
+                status = .failed
+                let exName = settings.exchange.displayName
+                lastError = settings.testnet ? "剪贴板中没有\(exName)模拟盘密钥。" : "剪贴板中没有\(exName)实盘密钥。"
+                return false
+            }
+            status = .connecting
+            testMessage = "从剪贴板导入成功！"
+            await refresh(force: true)
+            return true
+        } catch {
+            status = .failed
+            lastError = error.localizedDescription
+            importWarning = error.localizedDescription
+            credentialsStatusText = "剪贴板导入失败"
+            return false
+        }
+    }
+
     @MainActor
     private func importAndValidate(url: URL, persist: Bool) async throws -> StoredCredentials {
+        let candidates = try store.candidates(from: url)
+        return try await importAndValidateCandidates(candidates, sourceLabel: url.path, persist: persist)
+    }
+
+    @MainActor
+    private func importAndValidateCandidates(_ candidates: [CredentialCandidate], sourceLabel: String, persist: Bool) async throws -> StoredCredentials {
         isImporting = true
         credentialsStatusText = "正在验证密钥…"
         importWarning = nil
         defer { isImporting = false }
 
-        let candidates = try store.candidates(from: url)
-        let liveCandidates = candidates.filter { !$0.isTestnet }
-        let testnetCandidate = candidates.first(where: { $0.isTestnet })?.pair
+        var base = stored ?? store.load() ?? StoredCredentials()
 
-        var chosen: KeyPair?
-        var verified = false
-        var failureMessage: String?
+        // Distribute candidates between Binance and OKX
+        let binanceCands = candidates.filter { $0.exchange == .binance || ($0.exchange == nil && $0.key.count == 64) }
+        let okxCands = candidates.filter { $0.exchange == .okx || ($0.exchange == nil && $0.key.contains("-")) }
 
-        for candidate in liveCandidates {
-            let result = await BinanceAPI.probe(pair: candidate.pair, testnet: false, settings: settings)
-            if result.ok {
-                chosen = candidate.pair
-                verified = true
-                break
+        // Process Binance candidates
+        if !binanceCands.isEmpty {
+            let liveList = binanceCands.filter { !$0.isTestnet }
+            let testCand = binanceCands.first(where: { $0.isTestnet })?.pair
+
+            var chosen: KeyPair?
+            for cand in liveList {
+                let res = await BinanceAPI.probe(pair: cand.pair, testnet: false, settings: settings)
+                if res.ok {
+                    chosen = cand.pair
+                    break
+                }
             }
-            if failureMessage == nil { failureMessage = result.message }
-        }
-        if chosen == nil, let first = liveCandidates.first {
-            chosen = first.pair
-            verified = false
+            if chosen == nil { chosen = liveList.first?.pair }
+            if let chosen { base.live = chosen }
+            if let testCand { base.testnet = testCand }
         }
 
-        if let testnet = testnetCandidate, settings.testnet {
-            let result = await BinanceAPI.probe(pair: testnet, testnet: true, settings: settings)
-            if !result.ok {
-                importWarning = "模拟盘密钥验证失败：" + (result.message ?? "未知错误")
+        // Process OKX candidates
+        if !okxCands.isEmpty {
+            let liveList = okxCands.filter { !$0.isTestnet }
+            let testCand = okxCands.first(where: { $0.isTestnet })?.pair
+
+            var chosen: KeyPair?
+            for cand in liveList {
+                let res = await OKXAPI.probe(pair: cand.pair, testnet: false, settings: settings)
+                if res.ok {
+                    chosen = cand.pair
+                    break
+                }
+            }
+            if chosen == nil { chosen = liveList.first?.pair }
+            if let chosen { base.okxLive = chosen }
+            if let testCand { base.okxTestnet = testCand }
+        }
+
+        // If candidates didn't match specific rules, fallback to active exchange
+        if binanceCands.isEmpty && okxCands.isEmpty, let first = candidates.first {
+            let pair = first.pair
+            if settings.exchange == .binance {
+                if first.isTestnet { base.testnet = pair } else { base.live = pair }
+            } else {
+                if first.isTestnet { base.okxTestnet = pair } else { base.okxLive = pair }
             }
         }
 
-        var imported = StoredCredentials()
-        imported.live = chosen
-        imported.testnet = testnetCandidate
-        imported.importedAt = Date()
-        imported.sourceFile = url.path
-        credentialVerified = verified
+        base.importedAt = Date()
+        base.sourceFile = sourceLabel
 
         if persist {
             do {
-                try store.save(imported)
+                try store.save(base)
                 credentialSourcePath = store.configURL.path
             } catch {
-                importWarning = "密钥已载入内存，但无法写入配置文件：\(error.localizedDescription)"
-                credentialSourcePath = url.path
+                importWarning = "密钥已载入内存，但写入配置文件失败：\(error.localizedDescription)"
+                credentialSourcePath = sourceLabel
             }
         }
 
-        if !verified, let failureMessage {
-            importWarning = "自动验证未通过，仍已导入第一组实盘密钥：\(failureMessage)"
+        return base
+    }
+
+    @MainActor
+    func clearCredentials(for exchange: Exchange, testnet: Bool) {
+        var curr = stored ?? store.load() ?? StoredCredentials()
+        curr.setPair(nil, for: exchange, testnet: testnet)
+        stored = curr
+        _ = try? store.save(curr)
+        selectPair()
+        testMessage = nil
+        portfolio = nil
+        status = .failed
+        lastError = "未配置 API 密钥"
+    }
+
+    @MainActor
+    func testAndSaveManual(exchange: Exchange, testnet: Bool, key: String, secret: String, passphrase: String?) async -> (ok: Bool, message: String) {
+        let trimmedKey = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedSecret = secret.trimmingCharacters(in: .whitespacesAndNewlines)
+        let pass = passphrase?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedPass = (pass?.isEmpty == false) ? pass : nil
+
+        guard !trimmedKey.isEmpty, !trimmedSecret.isEmpty else {
+            return (false, "API Key 与 Secret 不能为空。")
         }
-        credentialsStatusText = chosen.map { $0.maskedKey + " · " + (verified ? "已验证" : "未验证") } ?? "只找到模拟盘密钥"
-        return imported
+        if exchange == .okx && (trimmedPass == nil || trimmedPass?.isEmpty == true) {
+            return (false, "OKX 必须提供 API 口令（Passphrase）。")
+        }
+
+        let pair = KeyPair(key: trimmedKey, secret: trimmedSecret, passphrase: trimmedPass, source: "手动输入")
+        let res: ProbeResult
+        switch exchange {
+        case .binance:
+            res = await BinanceAPI.probe(pair: pair, testnet: testnet, settings: settings)
+        case .okx:
+            res = await OKXAPI.probe(pair: pair, testnet: testnet, settings: settings)
+        }
+
+        if res.ok {
+            updateCredentials(pair: pair, for: exchange, testnet: testnet)
+            return (true, "连接成功并已保存！")
+        } else {
+            return (false, res.message ?? "验证未通过，请检查密钥与权限设置。")
+        }
     }
 
     @MainActor

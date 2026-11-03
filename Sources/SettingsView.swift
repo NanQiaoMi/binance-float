@@ -6,6 +6,9 @@ struct SettingsView: View {
     @ObservedObject var model: AppModel
     @State private var confirmClearHistory = false
     @State private var showAnomalyHistory = false
+    @State private var showGuideSheet = false
+    @State private var showManualSheet = false
+    @State private var confirmClearCredentials = false
     @AppStorage("ShowChartDotsV1") private var showChartDots = true
     @AppStorage("AlwaysAnimateTransitions") private var alwaysAnimateTransitions = true
     @AppStorage("AnomalyAlertsV1") private var anomalyAlerts = true
@@ -47,8 +50,34 @@ struct SettingsView: View {
         } message: {
             Text("曲线将从下一次采样重新开始，已记录的历史无法恢复。")
         }
+        .alert("清除当前密钥？", isPresented: $confirmClearCredentials) {
+            Button("取消", role: .cancel) {}
+            Button("清除", role: .destructive) {
+                model.clearCredentials(for: model.settings.exchange, testnet: model.settings.testnet)
+            }
+        } message: {
+            Text("将清除 \(model.settings.exchange.displayName)\(model.settings.testnet ? "模拟盘" : "实盘") 保存在本机的 API 密钥。")
+        }
         .sheet(isPresented: $showAnomalyHistory) {
             AnomalyHistoryView(model: model)
+        }
+        .sheet(isPresented: $showGuideSheet) {
+            CredentialGuideSheet(initialExchange: model.settings.exchange)
+        }
+        .sheet(isPresented: $showManualSheet) {
+            ManualCredentialSheet(model: model)
+        }
+        .onChange(of: model.showCredentialGuide) { show in
+            if show {
+                showGuideSheet = true
+                model.showCredentialGuide = false
+            }
+        }
+        .onChange(of: model.showManualCredentialSheet) { show in
+            if show {
+                showManualSheet = true
+                model.showManualCredentialSheet = false
+            }
         }
     }
 
@@ -405,7 +434,7 @@ struct SettingsView: View {
 
     private var credentialsCard: some View {
         SettingsCard(title: "API 凭据") {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 6) {
                     Image(systemName: model.credentialsOK ? "checkmark.shield.fill" : "exclamationmark.shield.fill")
                         .font(.system(size: 11))
@@ -429,13 +458,65 @@ struct SettingsView: View {
                     .truncationMode(.middle)
 
                 HStack(spacing: 8) {
-                    Button(model.isImporting ? "导入中…" : "重新导入 bitance.txt") {
-                        Task { await model.reimportDefault() }
+                    Button {
+                        showManualSheet = true
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "square.and.pencil")
+                                .font(.system(size: 9))
+                            Text("手动配置")
+                        }
+                    }
+
+                    Button {
+                        Task { await model.importFromClipboard() }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "doc.on.clipboard")
+                                .font(.system(size: 9))
+                            Text(model.isImporting ? "导入中…" : "从剪贴板导入")
+                        }
                     }
                     .disabled(model.isImporting)
-                    Button("选择密钥文件…") { chooseFile() }
-                        .disabled(model.isImporting)
+
+                    Menu {
+                        Button("选择密钥文件…") { chooseFile() }
+                        Button("重新导入 bitance.txt") {
+                            Task { await model.reimportDefault() }
+                        }
+                    } label: {
+                        HStack(spacing: 3) {
+                            Image(systemName: "folder")
+                                .font(.system(size: 9))
+                            Text("文件导入")
+                        }
+                    }
+                    .disabled(model.isImporting)
+
                     Spacer()
+
+                    Button {
+                        showGuideSheet = true
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "questionmark.circle.fill")
+                                .font(.system(size: 9.5))
+                            Text("配置指引")
+                        }
+                        .foregroundColor(Theme.green)
+                    }
+                }
+
+                if model.credentialsOK {
+                    HStack {
+                        Button("清除当前密钥…") {
+                            confirmClearCredentials = true
+                        }
+                        .font(.system(size: 9.5))
+                        .foregroundColor(Theme.red)
+
+                        Spacer()
+                    }
                 }
 
                 if let warning = model.importWarning {
@@ -706,4 +787,578 @@ struct AnomalyHistoryView: View {
         f.dateFormat = "MM-dd HH:mm:ss"
         return f
     }()
+}
+
+// MARK: - Credential Guide Sheet
+
+struct CredentialGuideSheet: View {
+    var initialExchange: Exchange = .binance
+    @State private var selectedExchange: Exchange = .binance
+    @State private var selectedTemplateTab: String = "binance"
+    @State private var copiedTemplate: String? = nil
+    @Environment(\.dismiss) private var dismiss
+
+    init(initialExchange: Exchange = .binance) {
+        self.initialExchange = initialExchange
+        _selectedExchange = State(initialValue: initialExchange)
+        _selectedTemplateTab = State(initialValue: initialExchange == .binance ? "binance" : "okx")
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // Header
+            HStack(spacing: 10) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Theme.green.opacity(0.12))
+                    Image(systemName: "key.horizontal.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(Theme.green)
+                }
+                .frame(width: 36, height: 36)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("API 申请与配置指引")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(Theme.text)
+                    Text("官方只读接口配置 · 资产 100% 隔离安全")
+                        .font(.system(size: 9.5))
+                        .foregroundColor(Theme.dim)
+                }
+
+                Spacer()
+
+                Button("完成") { dismiss() }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundColor(Theme.text)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(RoundedRectangle(cornerRadius: Radius.tag).fill(Theme.controlFill))
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 14)
+            .padding(.bottom, 10)
+
+            // Segmented platform picker
+            Picker("交易所", selection: $selectedExchange) {
+                Text("币安 (Binance)").tag(Exchange.binance)
+                Text("OKX (欧易)").tag(Exchange.okx)
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 10)
+            .onChange(of: selectedExchange) { ex in
+                selectedTemplateTab = ex == .binance ? "binance" : "okx"
+            }
+
+            Divider().overlay(Theme.separator)
+
+            ScrollView(.vertical, showsIndicators: true) {
+                VStack(alignment: .leading, spacing: 14) {
+                    securityCallout
+
+                    if selectedExchange == .binance {
+                        binanceSteps
+                    } else {
+                        okxSteps
+                    }
+
+                    templateSection
+
+                    troubleshootingSection
+                }
+                .padding(16)
+            }
+        }
+        .frame(width: 500, height: 600)
+        .background(Theme.settingsBackground)
+        .preferredColorScheme(.light)
+    }
+
+    private var securityCallout: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "checkmark.shield.fill")
+                    .foregroundColor(Theme.green)
+                    .font(.system(size: 12))
+                Text("安全保障：为什么只需只读权限？")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(Theme.text)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                securityPoint("只读接口（GET）", "本应用仅调用 /account 与持仓风险接口读取数据，绝不发起下单、资金划转或提现请求。")
+                securityPoint("切勿开启交易/提现", "在交易所创建 API 时，切勿勾选「允许交易」、「允许划转」或「允许提现」，从源头彻底杜绝资金风险！")
+                securityPoint("本地私密存储", "密钥仅保存在本机 Application Support/BinanceFloat/config.json，系统权限 0600，绝不上传任何云端。")
+            }
+        }
+        .padding(10)
+        .background(
+            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                .fill(Theme.green.opacity(0.08))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                .strokeBorder(Theme.green.opacity(0.25), lineWidth: 0.8)
+        )
+    }
+
+    private func securityPoint(_ label: String, _ desc: String) -> some View {
+        HStack(alignment: .top, spacing: 4) {
+            Text("•")
+                .foregroundColor(Theme.green)
+                .font(.system(size: 10, weight: .bold))
+            (Text(label + "：").font(.system(size: 9.5, weight: .semibold)).foregroundColor(Theme.text) +
+             Text(desc).font(.system(size: 9.5)).foregroundColor(Theme.sub))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var binanceSteps: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("币安 API 配置步骤")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(Theme.text)
+
+            stepItem(number: 1, title: "打开 API 管理页面", desc: "登录币安官网，点击右上角头像 ->「API 管理」。") {
+                Button("在浏览器打开币安 API 管理 ↗") {
+                    if let url = URL(string: "https://www.binance.com/zh-CN/my/settings/api-management") {
+                        NSWorkspace.shared.open(url)
+                    }
+                }
+                .font(.system(size: 9.5))
+            }
+
+            stepItem(number: 2, title: "创建 API Key", desc: "点击「创建 API」，密钥类型选择「系统生成（System generated）」，填写标签名（例如 BinanceFloat）。")
+
+            stepItem(number: 3, title: "设置核心权限（必看）", desc: "• 默认已勾选「允许只读（Read-Only）」。\n• 务必勾选「允许合约（Enable Futures）查询」。\n• 请勿勾选现货杠杆交易、合约交易、允许划转、允许提现！")
+
+            stepItem(number: 4, title: "IP 访问限制", desc: "• 若为家用宽带/动态 IP：可选择「无限制」（需每 90 天在币安后台确认延期）。\n• 若使用固定代理 IP：选择「限制只对受信任 IP 的访问」并填入代理 IP。")
+
+            stepItem(number: 5, title: "获取并填入密钥", desc: "复制生成的 64 位 API Key 与 Secret Key。在设置中点击「手动配置」填入，或保存为文本文件导入。")
+        }
+    }
+
+    private var okxSteps: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("OKX (欧易) API 配置步骤")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(Theme.text)
+
+            stepItem(number: 1, title: "打开 API 申请页面", desc: "登录 OKX 官网，点击右上角个人中心 -> API ->「API 申请」。") {
+                Button("在浏览器打开 OKX API 申请 ↗") {
+                    if let url = URL(string: "https://www.okx.com/account/my-api") {
+                        NSWorkspace.shared.open(url)
+                    }
+                }
+                .font(.system(size: 9.5))
+            }
+
+            stepItem(number: 2, title: "申请 V5 API", desc: "点击「申请 V5 API」，选择用途为「API 交易」，备注名自定（如 BinanceFloat）。")
+
+            stepItem(number: 3, title: "设定 API 口令 (Passphrase，必填！)", desc: "OKX 请求需包含 Passphrase（API 口令）。由您在创建时自定义设定（包含大小写字母与数字），请务必妥善记录！")
+
+            stepItem(number: 4, title: "设置权限（只读）", desc: "权限仅勾选「读取（Read）」！切勿勾选「交易（Trade）」或「划转」权限！")
+
+            stepItem(number: 5, title: "模拟盘说明", desc: "OKX 模拟盘需在 OKX 页面先切换为「模拟交易」，再申请模拟盘专属 API Key。")
+        }
+    }
+
+    private func stepItem(number: Int, title: String, desc: String, @ViewBuilder extra: () -> some View = { EmptyView() }) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            ZStack {
+                Circle().fill(Theme.controlFill)
+                Text("\(number)")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .foregroundColor(Theme.sub)
+            }
+            .frame(width: 18, height: 18)
+            .padding(.top, 1)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundColor(Theme.text)
+                Text(desc)
+                    .font(.system(size: 9.5))
+                    .foregroundColor(Theme.sub)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                extra()
+            }
+        }
+        .padding(.vertical, 2)
+    }
+
+    private var templateSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("推荐文本格式与模板")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(Theme.text)
+                Spacer()
+                Picker("", selection: $selectedTemplateTab) {
+                    Text("币安文本").tag("binance")
+                    Text("OKX 文本").tag("okx")
+                    Text("JSON 格式").tag("json")
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 200)
+            }
+
+            ZStack(alignment: .topTrailing) {
+                Text(currentTemplateText)
+                    .font(.system(size: 9.5, design: .monospaced))
+                    .foregroundColor(Theme.text)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Theme.cardFill)
+                    .cornerRadius(Radius.card)
+                    .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Theme.cardBorder, lineWidth: 0.8))
+
+                Button {
+                    copyToClipboard(currentTemplateText)
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: copiedTemplate == currentTemplateText ? "checkmark" : "doc.on.doc")
+                            .font(.system(size: 9))
+                        Text(copiedTemplate == currentTemplateText ? "已复制" : "复制模板")
+                            .font(.system(size: 9))
+                    }
+                    .foregroundColor(copiedTemplate == currentTemplateText ? Theme.green : Theme.sub)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(RoundedRectangle(cornerRadius: Radius.tag).fill(Theme.controlFill))
+                }
+                .buttonStyle(.plain)
+                .padding(6)
+            }
+
+            Text("复制模板填入您的密钥后，可保存为文本文件导入，或在设置中点击「从剪贴板导入」。")
+                .font(.system(size: 9))
+                .foregroundColor(Theme.dim)
+        }
+    }
+
+    private var currentTemplateText: String {
+        switch selectedTemplateTab {
+        case "okx":
+            return """
+            # OKX 实盘密钥（只读）
+            API Key: YOUR_OKX_UUID_KEY
+            Secret: YOUR_OKX_32_CHAR_HEX_SECRET
+            Passphrase: YOUR_CUSTOM_PASSPHRASE
+            """
+        case "json":
+            return """
+            {
+              "exchange": "\(selectedExchange.rawValue)",
+              "apiKey": "YOUR_API_KEY",
+              "secretKey": "YOUR_SECRET_KEY",
+              "passphrase": "YOUR_PASSPHRASE",
+              "testnet": false
+            }
+            """
+        default:
+            return """
+            # 币安实盘密钥（只读）
+            API密钥:
+            YOUR_BINANCE_API_KEY_64_CHARS
+            密钥:
+            YOUR_BINANCE_SECRET_KEY_64_CHARS
+            """
+        }
+    }
+
+    private func copyToClipboard(_ str: String) {
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setString(str, forType: .string)
+        copiedTemplate = str
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            if copiedTemplate == str { copiedTemplate = nil }
+        }
+    }
+
+    private var troubleshootingSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("常见问题与排错")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(Theme.text)
+
+            troubleItem(q: "提示“密钥无权访问 / 签名失败”？",
+                        a: "• 币安：请检查 API 权限中是否勾选了「允许合约（Futures）」查询。\n• OKX：请检查是否仅勾选了「读取」权限，并核对 API 口令（Passphrase）是否完全匹配。\n• 两者均需检查 IP 白名单：若出口 IP 变动，请在交易所后台添加新 IP 或临时设为无限制。")
+
+            troubleItem(q: "提示“时间戳偏差 / Timestamp error”？",
+                        a: "交易所鉴权对本地时钟偏差非常敏感（>1000ms 即拒绝）。请在 macOS「系统设置 -> 通用 -> 日期与时间」中确保开启「自动设置日期与时间」。")
+
+            troubleItem(q: "提示“网络连接超时 / Connection timeout”？",
+                        a: "若所在地区无法直接访问币安或 OKX 接口，请前往「设置 -> 网络」，开启代理模式（支持自动使用系统 Clash/Surge 代理或自定义 HTTP 代理）。")
+        }
+    }
+
+    private func troubleItem(q: String, a: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Q: " + q)
+                .font(.system(size: 9.5, weight: .semibold))
+                .foregroundColor(Theme.text)
+            Text(a)
+                .font(.system(size: 9))
+                .foregroundColor(Theme.sub)
+                .lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.cardFill)
+        .cornerRadius(Radius.tag)
+        .overlay(RoundedRectangle(cornerRadius: Radius.tag).strokeBorder(Theme.cardBorder, lineWidth: 0.6))
+    }
+}
+
+// MARK: - Manual Credential Sheet
+
+struct ManualCredentialSheet: View {
+    @ObservedObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var exchange: Exchange
+    @State private var isTestnet: Bool
+    @State private var apiKey: String = ""
+    @State private var secretKey: String = ""
+    @State private var passphrase: String = ""
+    @State private var isTesting = false
+    @State private var resultMessage: String? = nil
+    @State private var isSuccess = false
+    @State private var showSecret = false
+    @State private var showPassphrase = false
+
+    init(model: AppModel) {
+        self.model = model
+        _exchange = State(initialValue: model.settings.exchange)
+        _isTestnet = State(initialValue: model.settings.testnet)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // Header
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("手动配置 API 密钥")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(Theme.text)
+                    Text("直接输入或粘贴密钥，即时测试并保存")
+                        .font(.system(size: 9.5))
+                        .foregroundColor(Theme.dim)
+                }
+                Spacer()
+                Button("取消") { dismiss() }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 10))
+                    .foregroundColor(Theme.sub)
+            }
+            .padding(16)
+
+            Divider().overlay(Theme.separator)
+
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 12) {
+                    // Platform & Account
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("交易平台").font(.system(size: 9.5, weight: .medium)).foregroundColor(Theme.sub)
+                            Picker("", selection: $exchange) {
+                                ForEach(Exchange.allCases) { ex in
+                                    Text(ex.displayName).tag(ex)
+                                }
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                        }
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("账户类型").font(.system(size: 9.5, weight: .medium)).foregroundColor(Theme.sub)
+                            Picker("", selection: $isTestnet) {
+                                Text("实盘").tag(false)
+                                Text("模拟盘").tag(true)
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                        }
+                    }
+
+                    // Pre-fill existing if any
+                    if let existing = model.getStoredPair(for: exchange, testnet: isTestnet) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundColor(Theme.green)
+                                .font(.system(size: 10))
+                            Text("当前已保存：\(existing.maskedKey)")
+                                .font(.system(size: 9, design: .monospaced))
+                                .foregroundColor(Theme.sub)
+                            Spacer()
+                            Button("载入") {
+                                apiKey = existing.key
+                                secretKey = existing.secret
+                                passphrase = existing.passphrase ?? ""
+                            }
+                            .font(.system(size: 9))
+                        }
+                        .padding(6)
+                        .background(Theme.controlFill)
+                        .cornerRadius(Radius.tag)
+                    }
+
+                    // API Key field
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text("API Key").font(.system(size: 10, weight: .medium)).foregroundColor(Theme.text)
+                            Spacer()
+                            Button("粘贴") {
+                                if let text = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines) {
+                                    apiKey = text
+                                }
+                            }
+                            .font(.system(size: 9))
+                        }
+                        TextField(exchange == .okx ? "OKX UUID 格式 Key" : "币安 64 位 API Key", text: $apiKey)
+                            .textFieldStyle(.roundedBorder)
+                            .font(.system(size: 10, design: .monospaced))
+                    }
+
+                    // Secret Key field
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text("Secret Key").font(.system(size: 10, weight: .medium)).foregroundColor(Theme.text)
+                            Spacer()
+                            Button(showSecret ? "隐藏" : "显示") {
+                                showSecret.toggle()
+                            }
+                            .font(.system(size: 9))
+                            Button("粘贴") {
+                                if let text = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines) {
+                                    secretKey = text
+                                }
+                            }
+                            .font(.system(size: 9))
+                        }
+                        if showSecret {
+                            TextField(exchange == .okx ? "OKX 32 位 Secret" : "币安 64 位 Secret Key", text: $secretKey)
+                                .textFieldStyle(.roundedBorder)
+                                .font(.system(size: 10, design: .monospaced))
+                        } else {
+                            SecureField(exchange == .okx ? "OKX 32 位 Secret" : "币安 64 位 Secret Key", text: $secretKey)
+                                .textFieldStyle(.roundedBorder)
+                                .font(.system(size: 10, design: .monospaced))
+                        }
+                    }
+
+                    // Passphrase field (for OKX)
+                    if exchange == .okx {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text("API 口令 (Passphrase)").font(.system(size: 10, weight: .medium)).foregroundColor(Theme.text)
+                                Text("(OKX 必填)").font(.system(size: 8.5)).foregroundColor(Theme.amber)
+                                Spacer()
+                                Button(showPassphrase ? "隐藏" : "显示") {
+                                    showPassphrase.toggle()
+                                }
+                                .font(.system(size: 9))
+                                Button("粘贴") {
+                                    if let text = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines) {
+                                        passphrase = text
+                                    }
+                                }
+                                .font(.system(size: 9))
+                            }
+                            if showPassphrase {
+                                TextField("申请 API 时设置的口令", text: $passphrase)
+                                    .textFieldStyle(.roundedBorder)
+                                    .font(.system(size: 10, design: .monospaced))
+                            } else {
+                                SecureField("申请 API 时设置的口令", text: $passphrase)
+                                    .textFieldStyle(.roundedBorder)
+                                    .font(.system(size: 10, design: .monospaced))
+                            }
+                        }
+                    }
+
+                    // Result message banner
+                    if let resultMessage {
+                        HStack(spacing: 6) {
+                            Image(systemName: isSuccess ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                                .foregroundColor(isSuccess ? Theme.green : Theme.red)
+                                .font(.system(size: 10))
+                            Text(resultMessage)
+                                .font(.system(size: 9.5))
+                                .foregroundColor(isSuccess ? Theme.green : Theme.red)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(isSuccess ? Theme.green.opacity(0.08) : Theme.red.opacity(0.08))
+                        .cornerRadius(Radius.tag)
+                    }
+
+                    Text("安全提示：请确保在交易所仅勾选了「读取」权限，切勿开启交易或提现。")
+                        .font(.system(size: 9))
+                        .foregroundColor(Theme.dim)
+                }
+                .padding(16)
+            }
+
+            Divider().overlay(Theme.separator)
+
+            // Bottom action buttons
+            HStack(spacing: 10) {
+                Button("仅保存") {
+                    let pair = KeyPair(key: apiKey.trimmingCharacters(in: .whitespacesAndNewlines),
+                                       secret: secretKey.trimmingCharacters(in: .whitespacesAndNewlines),
+                                       passphrase: passphrase.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : passphrase.trimmingCharacters(in: .whitespacesAndNewlines),
+                                       source: "手动输入")
+                    model.updateCredentials(pair: pair, for: exchange, testnet: isTestnet)
+                    dismiss()
+                }
+                .font(.system(size: 10))
+                .disabled(apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || secretKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                Spacer()
+
+                Button {
+                    Task {
+                        isTesting = true
+                        resultMessage = nil
+                        let res = await model.testAndSaveManual(
+                            exchange: exchange,
+                            testnet: isTestnet,
+                            key: apiKey,
+                            secret: secretKey,
+                            passphrase: passphrase
+                        )
+                        isTesting = false
+                        isSuccess = res.ok
+                        resultMessage = res.message
+                        if res.ok {
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                                dismiss()
+                            }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        if isTesting { ProgressView().controlSize(.small).scaleEffect(0.7) }
+                        Text(isTesting ? "测试中…" : "测试并保存")
+                            .font(.system(size: 10.5, weight: .semibold))
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                }
+                .disabled(isTesting || apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || secretKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            .padding(14)
+        }
+        .frame(width: 440, height: 480)
+        .background(Theme.settingsBackground)
+        .preferredColorScheme(.light)
+    }
 }

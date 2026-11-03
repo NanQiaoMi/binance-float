@@ -37,6 +37,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             self.panelController.show()
             if (note.userInfo?["settings"] as? Bool) == true {
+                if (note.userInfo?["guide"] as? Bool) == true {
+                    self.model.showCredentialGuide = true
+                } else if (note.userInfo?["manual"] as? Bool) == true {
+                    self.model.showManualCredentialSheet = true
+                }
                 self.settingsController.show()
             }
         }
