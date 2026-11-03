@@ -57,6 +57,29 @@ struct Position: Identifiable, Equatable {
 
     var isProfit: Bool { unrealizedPnL >= 0 }
     var pnlColor: Color { isProfit ? Theme.green : Theme.red }
+
+    func updating(markPrice newPrice: Double) -> Position {
+        let newPnl: Double
+        if symbol.contains("-") {
+            // OKX SWAP
+            let diff = newPrice - self.markPrice
+            let direction: Double = side == .long ? 1 : -1
+            let coinQty = self.markPrice > 0 ? notional / self.markPrice : quantity
+            newPnl = unrealizedPnL + (diff * coinQty * direction)
+        } else {
+            // Binance USDⓈ-M Futures
+            newPnl = side == .long ? (newPrice - entryPrice) * quantity : (entryPrice - newPrice) * quantity
+        }
+        return Position(symbol: symbol,
+                        side: side,
+                        quantity: quantity,
+                        entryPrice: entryPrice,
+                        markPrice: newPrice,
+                        unrealizedPnL: newPnl,
+                        liquidationPrice: liquidationPrice,
+                        leverage: leverage,
+                        isolated: isolated)
+    }
 }
 
 enum PositionSort: String, CaseIterable, Identifiable {
@@ -100,6 +123,24 @@ struct Portfolio {
     let latencyMS: Int
 
     var totalPositionNotional: Double { positions.reduce(0) { $0 + $1.notional } }
+
+    func updating(positions updatedPositions: [Position]) -> Portfolio {
+        let totalUnrealized = updatedPositions.reduce(0.0) { $0 + $1.unrealizedPnL }
+        let newEquity = account.walletBalance + totalUnrealized
+        let newAvail = max(0, newEquity - account.initialMargin)
+        let updatedAccount = AccountSnapshot(equity: newEquity,
+                                             walletBalance: account.walletBalance,
+                                             unrealizedPnL: totalUnrealized,
+                                             availableBalance: newAvail,
+                                             maintenanceMargin: account.maintenanceMargin,
+                                             positionMargin: account.positionMargin,
+                                             initialMargin: account.initialMargin,
+                                             multiAssetMode: account.multiAssetMode)
+        return Portfolio(account: updatedAccount,
+                         positions: updatedPositions,
+                         updatedAt: Date(),
+                         latencyMS: latencyMS)
+    }
 }
 
 enum Exchange: String, Codable, CaseIterable, Identifiable, Sendable {
