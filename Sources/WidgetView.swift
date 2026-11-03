@@ -144,9 +144,14 @@ struct ExpandedWidgetView: View {
         VStack(spacing: 0) {
             header
             if let bannerText {
+                let isPermOrKeyError = bannerText.contains("权限") || bannerText.contains("白名单") || bannerText.contains("密钥") || bannerText.contains("口令")
                 ErrorBanner(text: bannerText,
                             retry: { Task { await model.refresh(force: true) } },
-                            openSettings: { actions.openSettings() })
+                            openSettings: { actions.openSettings() },
+                            openGuide: isPermOrKeyError ? {
+                                model.showCredentialGuide = true
+                                actions.openSettings()
+                            } : nil)
                     .padding(.top, 8)
             }
             hero.padding(.top, 10)
@@ -508,7 +513,7 @@ struct ExpandedWidgetView: View {
                     Text("未配置 API 密钥")
                         .font(.system(size: 11, weight: .medium))
                         .foregroundColor(Theme.sub)
-                    Text("打开设置导入或配置只读密钥")
+                    Text("支持币安与 OKX · 仅需只读权限")
                         .font(.system(size: 9.5))
                         .foregroundColor(Theme.dim)
                 }
@@ -539,19 +544,36 @@ struct ExpandedWidgetView: View {
             }
             Spacer(minLength: 6)
             if !hasCredentials {
-                Button("配置密钥") {
-                    actions.openSettings()
+                HStack(spacing: 5) {
+                    Button("查看指引") {
+                        model.showCredentialGuide = true
+                        actions.openSettings()
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 9.5, weight: .medium))
+                    .foregroundColor(Theme.sub)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3.5)
+                    .background(
+                        Capsule()
+                            .fill(Theme.controlFill)
+                            .overlay(Capsule().strokeBorder(Theme.controlStroke, lineWidth: 0.6))
+                    )
+
+                    Button("配置密钥") {
+                        actions.openSettings()
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundColor(Theme.text)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 3.5)
+                    .background(
+                        Capsule()
+                            .fill(Theme.selectedFill)
+                            .overlay(Capsule().strokeBorder(Theme.controlStroke, lineWidth: 0.6))
+                    )
                 }
-                .buttonStyle(.plain)
-                .font(.system(size: 9.5, weight: .semibold))
-                .foregroundColor(Theme.text)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 3.5)
-                .background(
-                    Capsule()
-                        .fill(Theme.selectedFill)
-                        .overlay(Capsule().strokeBorder(Theme.controlStroke, lineWidth: 0.6))
-                )
             } else if model.status == .failed || model.status == .degraded {
                 Button("重试") {
                     Task { await model.refresh(force: true) }
@@ -1117,6 +1139,7 @@ struct ErrorBanner: View {
     let text: String
     let retry: () -> Void
     var openSettings: (() -> Void)? = nil
+    var openGuide: (() -> Void)? = nil
 
     var body: some View {
         HStack(spacing: 8) {
@@ -1132,6 +1155,21 @@ struct ErrorBanner: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
             HStack(spacing: 6) {
+                if let openGuide {
+                    Button(action: openGuide) {
+                        Text("指引")
+                            .font(.system(size: 9.5, weight: .medium))
+                            .foregroundColor(Theme.green)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3.5)
+                            .background(
+                                Capsule()
+                                    .fill(Theme.green.opacity(0.12))
+                                    .overlay(Capsule().strokeBorder(Theme.green.opacity(0.3), lineWidth: 0.6))
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
                 if let openSettings {
                     Button(action: openSettings) {
                         Text("设置")
