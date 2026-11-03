@@ -14,12 +14,13 @@ enum WidgetMetrics {
     static let emptyHeight: CGFloat = 64
     static let compactHeight: CGFloat = 64
     static let chartHeight: CGFloat = 196
+    static let bannerHeight: CGFloat = 44
 
     static func contentHeight(count: Int, hasError: Bool, compact: Bool) -> CGFloat {
         if compact { return compactHeight }
         let list = count == 0 ? emptyHeight : CGFloat(min(count, maxRows)) * rowHeight
-        var height: CGFloat = 14 + 24 + 10 + 48 + 8 + 16 + 12 + chartHeight + 14 + 16 + 4 + list + 8 + 22 + 14
-        if hasError { height += 44 }
+        var height: CGFloat = 14 + 24 + 58 + 24 + 208 + 34 + list + 28 + 16
+        if hasError { height += (8 + bannerHeight) }
         return height
     }
 }
@@ -124,8 +125,8 @@ struct ExpandedWidgetView: View {
         return model.autoRetryScheduled ? "\(text) · 稍后自动重试" : text
     }
 
-    private var keyError: Bool {
-        (model.lastError ?? "").contains("密钥")
+    private var hasCredentials: Bool {
+        model.hasConfiguredCredentials
     }
 
     var body: some View {
@@ -146,7 +147,7 @@ struct ExpandedWidgetView: View {
         }
         .padding(.horizontal, 16)
         .padding(.top, 14)
-        .padding(.bottom, 14)
+        .padding(.bottom, 16)
         .background(alignment: .topTrailing) {
             RadialGradient(colors: [heroGlow, .clear],
                            center: .topTrailing, startRadius: 0, endRadius: 220)
@@ -242,6 +243,9 @@ struct ExpandedWidgetView: View {
                         Text("——")
                             .font(.system(size: 27, weight: .semibold, design: .rounded))
                             .foregroundColor(Theme.dim)
+                        Text("USDT")
+                            .font(.system(size: 9.5, weight: .medium))
+                            .foregroundColor(Theme.dim.opacity(0.45))
                     }
                 }
             }
@@ -258,13 +262,11 @@ struct ExpandedWidgetView: View {
                         Text("••••")
                             .font(.system(size: 18, weight: .semibold, design: .rounded).monospacedDigit())
                             .foregroundColor(pnlColor)
-                            .frame(width: 94, alignment: .trailing)
                     } else if let account = model.portfolio?.account {
                         AnimatedMoneyText(value: account.unrealizedPnL, signed: true, enableTickFlash: true)
                             .font(.system(size: 18, weight: .semibold, design: .rounded).monospacedDigit())
                             .foregroundColor(pnlColor)
                             .minimumScaleFactor(0.78)
-                            .frame(width: 94, alignment: .trailing)
                         AnimatedPercentText(value: account.pnlPct, enableTickFlash: true)
                             .font(.system(size: 9.5, weight: .semibold, design: .rounded).monospacedDigit())
                             .foregroundColor(pnlColor)
@@ -277,7 +279,6 @@ struct ExpandedWidgetView: View {
                         Text("——")
                             .font(.system(size: 18, weight: .semibold, design: .rounded))
                             .foregroundColor(Theme.dim)
-                            .frame(width: 94, alignment: .trailing)
                     }
                 }
             }
@@ -473,27 +474,27 @@ struct ExpandedWidgetView: View {
                 Text("正在连接币安…")
                     .font(.system(size: 11))
                     .foregroundColor(Theme.sub)
-            } else if model.status == .failed {
-                Image(systemName: keyError ? "key.slash" : "wifi.exclamationmark")
+            } else if !hasCredentials {
+                Image(systemName: "key.slash")
                     .font(.system(size: 15))
                     .foregroundColor(Theme.dim)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(keyError ? "未导入 API 密钥" : "暂时无法获取数据")
-                        .font(.system(size: 11))
+                    Text("未配置 API 密钥")
+                        .font(.system(size: 11, weight: .medium))
                         .foregroundColor(Theme.sub)
-                    Text(keyError ? "打开设置导入只读密钥" : "请检查网络、代理或 API 密钥")
+                    Text("打开设置导入或配置只读密钥")
                         .font(.system(size: 9.5))
                         .foregroundColor(Theme.dim)
                 }
-            } else if model.status == .degraded {
-                Image(systemName: "wifi.exclamationmark")
+            } else if model.status == .failed || model.status == .degraded {
+                Image(systemName: "tray")
                     .font(.system(size: 15))
-                    .foregroundColor(Theme.amber)
+                    .foregroundColor(Theme.dim)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("暂时没有持仓数据")
-                        .font(.system(size: 11))
+                    Text("暂时无法获取持仓")
+                        .font(.system(size: 11, weight: .medium))
                         .foregroundColor(Theme.sub)
-                    Text("上次刷新失败，点重试或稍后自动重试")
+                    Text("请检查网络与密钥权限，连接成功后将自动同步")
                         .font(.system(size: 9.5))
                         .foregroundColor(Theme.dim)
                 }
@@ -503,7 +504,7 @@ struct ExpandedWidgetView: View {
                     .foregroundColor(Theme.dim)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("当前没有持仓")
-                        .font(.system(size: 11))
+                        .font(.system(size: 11, weight: .medium))
                         .foregroundColor(Theme.sub)
                     Text("开仓后会自动显示在这里")
                         .font(.system(size: 9.5))
@@ -511,20 +512,34 @@ struct ExpandedWidgetView: View {
                 }
             }
             Spacer(minLength: 6)
-            if model.status == .failed || model.status == .degraded {
-                Button(keyError ? "导入密钥" : "重试") {
-                    if keyError {
-                        actions.openSettings()
-                    } else {
-                        Task { await model.refresh(force: true) }
-                    }
+            if !hasCredentials {
+                Button("配置密钥") {
+                    actions.openSettings()
                 }
                 .buttonStyle(.plain)
                 .font(.system(size: 9.5, weight: .semibold))
                 .foregroundColor(Theme.text)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(RoundedRectangle(cornerRadius: Radius.tag).fill(Theme.controlFill))
+                .padding(.horizontal, 9)
+                .padding(.vertical, 3.5)
+                .background(
+                    Capsule()
+                        .fill(Theme.selectedFill)
+                        .overlay(Capsule().strokeBorder(Theme.controlStroke, lineWidth: 0.6))
+                )
+            } else if model.status == .failed || model.status == .degraded {
+                Button("重试") {
+                    Task { await model.refresh(force: true) }
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 9.5, weight: .semibold))
+                .foregroundColor(Theme.text)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 3.5)
+                .background(
+                    Capsule()
+                        .fill(Theme.selectedFill)
+                        .overlay(Capsule().strokeBorder(Theme.controlStroke, lineWidth: 0.6))
+                )
             }
         }
         .padding(.horizontal, 14)
@@ -532,25 +547,27 @@ struct ExpandedWidgetView: View {
     }
 
     private var footer: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: 6) {
             Image(systemName: "lock.fill")
-                .font(.system(size: 7.5))
-                .foregroundColor(Theme.dim)
+                .font(.system(size: 8))
+                .foregroundColor(Theme.dim.opacity(0.85))
             Text("只读模式")
-                .font(.system(size: 9))
+                .font(.system(size: 9.5))
                 .foregroundColor(Theme.dim)
-            Circle().fill(Theme.dim.opacity(0.5)).frame(width: 2, height: 2)
+            Circle()
+                .fill(Theme.dim.opacity(0.4))
+                .frame(width: 2.5, height: 2.5)
             Text("每 \(Int(model.settings.refreshInterval)) 秒刷新")
-                .font(.system(size: 9))
+                .font(.system(size: 9.5))
                 .foregroundColor(Theme.dim)
             Spacer()
             if let portfolio = model.portfolio {
                 Text("\(portfolio.latencyMS) ms")
-                    .font(.system(size: 9).monospacedDigit())
+                    .font(.system(size: 9.5).monospacedDigit())
                     .foregroundColor(latencyColor)
             }
         }
-        .frame(height: 22)
+        .frame(height: 20)
     }
 
     private var latencyColor: Color {
@@ -1070,46 +1087,59 @@ struct ErrorBanner: View {
     var openSettings: (() -> Void)? = nil
 
     var body: some View {
-        HStack(spacing: 7) {
+        HStack(spacing: 8) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 9))
+                .font(.system(size: 11))
                 .foregroundColor(Theme.red)
+                .frame(width: 14)
             Text(text)
                 .font(.system(size: 9.5))
-                .foregroundColor(Theme.red)
+                .lineSpacing(2)
+                .foregroundColor(Theme.text.opacity(0.88))
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
-            if let openSettings {
-                Button(action: openSettings) {
-                    Text("设置")
-                        .font(.system(size: 9, weight: .semibold))
+            HStack(spacing: 6) {
+                if let openSettings {
+                    Button(action: openSettings) {
+                        Text("设置")
+                            .font(.system(size: 9.5, weight: .medium))
+                            .foregroundColor(Theme.text)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3.5)
+                            .background(
+                                Capsule()
+                                    .fill(Theme.selectedFill)
+                                    .overlay(Capsule().strokeBorder(Theme.controlStroke, lineWidth: 0.6))
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+                Button(action: retry) {
+                    Text("重试")
+                        .font(.system(size: 9.5, weight: .semibold))
                         .foregroundColor(Theme.text)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(RoundedRectangle(cornerRadius: Radius.tag).fill(Theme.hover))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3.5)
+                        .background(
+                            Capsule()
+                                .fill(Theme.selectedFill)
+                                .overlay(Capsule().strokeBorder(Theme.controlStroke, lineWidth: 0.6))
+                        )
                 }
                 .buttonStyle(.plain)
             }
-            Button(action: retry) {
-                Text("重试")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundColor(Theme.text)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background(RoundedRectangle(cornerRadius: Radius.tag).fill(Theme.hover))
-            }
-            .buttonStyle(.plain)
         }
-        .padding(.horizontal, 9)
-        .frame(height: 36)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .frame(height: WidgetMetrics.bannerHeight)
         .background(
             RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
-                .fill(Theme.red.opacity(0.10))
+                .fill(Theme.red.opacity(0.08))
         )
         .overlay(
             RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
-                .strokeBorder(Theme.red.opacity(0.18), lineWidth: 1)
+                .strokeBorder(Theme.red.opacity(0.18), lineWidth: 0.8)
         )
     }
 }

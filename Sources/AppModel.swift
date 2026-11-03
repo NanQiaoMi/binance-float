@@ -97,6 +97,10 @@ final class AppModel: ObservableObject {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
     }
 
+    var hasConfiguredCredentials: Bool {
+        currentPair != nil
+    }
+
     var pairDisplay: String {
         if let pair = currentPair {
             return pair.maskedKey + (settings.testnet ? " · 模拟盘" : "")

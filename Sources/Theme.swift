@@ -19,11 +19,11 @@ enum Theme {
     static let settingsBackground = Color(hex: 0xF2F2F4)
 
     static let cardFill = LinearGradient(
-        colors: [Color.white.opacity(0.95), Color.white.opacity(0.74)],
+        colors: [Color.white.opacity(0.96), Color.white.opacity(0.85)],
         startPoint: .top, endPoint: .bottom
     )
     static let cardBorder = LinearGradient(
-        colors: [Color.white.opacity(0.95), Color.black.opacity(0.08)],
+        colors: [Color.white.opacity(0.92), Color.black.opacity(0.07)],
         startPoint: .top, endPoint: .bottom
     )
     static let hover = Color.black.opacity(0.045)
