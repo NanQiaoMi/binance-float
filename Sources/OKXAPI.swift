@@ -165,6 +165,49 @@ final class OKXAPI {
         return Array(closes)
     }
 
+    /// Fetches full OHLCV candlestick bars for a given OKX contract.
+    func fetchCandles(symbol: String, interval: CandleInterval, limit: Int = 32, testnet: Bool) async throws -> [CandleBar] {
+        var instId = symbol
+        if !instId.contains("-") {
+            if instId.hasSuffix("USDT") {
+                let base = String(instId.dropLast(4))
+                instId = "\(base)-USDT-SWAP"
+            }
+        }
+        var comps = URLComponents(url: Self.baseURL.appendingPathComponent("/api/v5/market/candles"), resolvingAgainstBaseURL: false)
+        comps?.queryItems = [
+            URLQueryItem(name: "instId", value: instId),
+            URLQueryItem(name: "bar", value: interval.okxBar),
+            URLQueryItem(name: "limit", value: String(limit))
+        ]
+        guard let url = comps?.url else { return [] }
+
+        let data = try await perform(URLRequest(url: url))
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let rows = obj["data"] as? [[Any]] else {
+            return []
+        }
+        // OKX returns newest first, so reverse to chronological order
+        let bars: [CandleBar] = rows.compactMap { row in
+            guard row.count > 5 else { return nil }
+            let tsMS = Double((row[0] as? String) ?? "") ?? (row[0] as? NSNumber)?.doubleValue ?? 0
+            guard tsMS > 0 else { return nil }
+            let open = Double((row[1] as? String) ?? "") ?? (row[1] as? NSNumber)?.doubleValue ?? 0
+            let high = Double((row[2] as? String) ?? "") ?? (row[2] as? NSNumber)?.doubleValue ?? 0
+            let low = Double((row[3] as? String) ?? "") ?? (row[3] as? NSNumber)?.doubleValue ?? 0
+            let close = Double((row[4] as? String) ?? "") ?? (row[4] as? NSNumber)?.doubleValue ?? 0
+            let vol = Double((row[7] as? String) ?? "") ?? Double((row[6] as? String) ?? "") ?? Double((row[5] as? String) ?? "") ?? 0
+            guard open > 0, high > 0, low > 0, close > 0 else { return nil }
+            return CandleBar(timestamp: Date(timeIntervalSince1970: tsMS / 1000.0),
+                             open: open,
+                             high: high,
+                             low: low,
+                             close: close,
+                             volume: vol)
+        }.reversed()
+        return Array(bars)
+    }
+
     /// Fetches 24hr ticker and funding rate for a given OKX contract.
     func fetchTicker(symbol: String, testnet: Bool) async throws -> MarketTicker {
         var instId = symbol

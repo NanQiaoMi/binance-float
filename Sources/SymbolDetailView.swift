@@ -8,6 +8,7 @@ struct SymbolDetailView: View {
 
     @AppStorage("SymbolDetailRangeV1") private var selectedRangeRaw = ChartRange.hour24.rawValue
     @State private var hoverPoint: Double? = nil
+    @State private var hoveredCandle: CandleBar? = nil
 
     private var selectedRange: ChartRange {
         ChartRange(rawValue: selectedRangeRaw) ?? .hour24
@@ -46,6 +47,7 @@ struct SymbolDetailView: View {
         .onAppear {
             model.refreshPositionSeriesIfNeeded(force: false)
             model.fetchSelectedTicker(symbol: symbol)
+            model.fetchSymbolCandles(symbol: symbol)
         }
     }
 
@@ -337,36 +339,67 @@ struct SymbolDetailView: View {
         )
     }
 
-    // MARK: - Price Chart Card
+    // MARK: - Price Chart Card (专业微型蜡烛图与量价走势)
 
     private var chartCard: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 7) {
+            // 1. Controls Toolbar: Left (Style toggle & title) + Right (Intervals)
             HStack(spacing: 6) {
-                Text("价格走势")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(Theme.sub)
+                HStack(spacing: 4) {
+                    Text("行情图表")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(Theme.sub)
 
-                if isLoadingSeries {
-                    ProgressView()
-                        .controlSize(.small)
-                        .scaleEffect(0.65)
+                    if model.isCandlesLoading {
+                        ProgressView()
+                            .controlSize(.small)
+                            .scaleEffect(0.60)
+                    }
                 }
+
+                // Chart Style Toggle (蜡烛图 vs 折线)
+                HStack(spacing: 2) {
+                    ForEach(CandleChartStyle.allCases) { style in
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.15)) {
+                                model.candleChartStyle = style
+                            }
+                        } label: {
+                            Image(systemName: style.icon)
+                                .font(.system(size: 9))
+                                .foregroundColor(model.candleChartStyle == style ? Theme.text : Theme.dim)
+                                .padding(.horizontal, 4.5)
+                                .padding(.vertical, 2.5)
+                                .background {
+                                    if model.candleChartStyle == style {
+                                        Capsule().fill(Theme.selectedFill)
+                                    }
+                                }
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .help(style.title)
+                    }
+                }
+                .padding(2)
+                .background(Capsule().fill(Theme.controlFill.opacity(0.8)))
 
                 Spacer()
 
+                // Interval Picker (15m, 1H, 4H, 1D)
                 HStack(spacing: 2) {
-                    ForEach(ChartRange.allCases) { range in
+                    ForEach(CandleInterval.allCases) { inter in
                         Button {
-                            selectedRangeRaw = range.rawValue
-                            NotificationCenter.default.post(name: .chartRangeChanged, object: nil)
+                            model.candleInterval = inter
+                            model.fetchSymbolCandles(symbol: symbol, interval: inter)
                         } label: {
-                            Text(range.title)
+                            Text(inter.title)
                                 .font(.system(size: 9, weight: .semibold))
-                                .foregroundColor(selectedRange == range ? Theme.text : Theme.sub)
+                                .foregroundColor(model.candleInterval == inter ? Theme.text : Theme.sub)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2.5)
                                 .background {
-                                    if selectedRange == range {
+                                    if model.candleInterval == inter {
                                         Capsule().fill(Theme.selectedFill)
                                     }
                                 }
@@ -379,42 +412,79 @@ struct SymbolDetailView: View {
                 .background(Capsule().fill(Theme.controlFill))
             }
 
-            if series.count > 1 {
+            // 2. Crosshair Inspector HUD
+            crosshairHUD
+
+            // 3. Chart Canvas
+            if !model.symbolCandles.isEmpty {
+                if model.candleChartStyle == .candle {
+                    CandlestickChartView(candles: model.symbolCandles,
+                                         entryPrice: position?.entryPrice ?? 0,
+                                         liquidationPrice: position?.liquidationPrice ?? 0,
+                                         isLong: (position?.side ?? .long) == .long,
+                                         hoveredCandle: $hoveredCandle)
+                        .frame(height: 136)
+                        .padding(.vertical, 2)
+                } else {
+                    let closes = model.symbolCandles.map(\.close)
+                    SymbolKLinePlot(prices: closes,
+                                    entryPrice: position?.entryPrice ?? 0,
+                                    isLong: (position?.side ?? .long) == .long)
+                        .frame(height: 136)
+                        .padding(.vertical, 2)
+                }
+            } else if series.count > 1 {
                 SymbolKLinePlot(prices: series,
                                 entryPrice: position?.entryPrice ?? 0,
                                 isLong: (position?.side ?? .long) == .long)
-                    .frame(height: 120)
-                    .padding(.vertical, 4)
+                    .frame(height: 136)
+                    .padding(.vertical, 2)
             } else {
                 HStack(spacing: 6) {
                     Circle().fill(Theme.amber).frame(width: 5, height: 5)
-                    Text(isLoadingSeries ? "正在获取 K 线数据…" : "暂无走势数据")
+                    Text(model.isCandlesLoading ? "正在获取专业 K 线数据…" : "暂无走势数据")
                         .font(.system(size: 10))
                         .foregroundColor(Theme.dim)
                 }
-                .frame(height: 120)
+                .frame(height: 136)
             }
 
-            if let pos = position, pos.entryPrice > 0 {
-                HStack(spacing: 4) {
-                    Rectangle()
-                        .stroke(Theme.amber, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-                        .frame(width: 14, height: 1)
-                    Text("虚线代表开仓成本均价 (\(Fmt.price(pos.entryPrice)))")
-                        .font(.system(size: 9))
-                        .foregroundColor(Theme.dim)
-                    Spacer()
-                    if let first = series.first, let last = series.last, first > 0 {
-                        let change = (last / first - 1) * 100
-                        Text("区间 \(String(format: "%+.2f%%", change))")
-                            .font(.system(size: 9.5, weight: .semibold).monospacedDigit())
-                            .foregroundColor(change >= 0 ? Theme.green : Theme.red)
+            // 4. Legend & Reference lines footer
+            HStack(spacing: 6) {
+                if let pos = position, pos.entryPrice > 0 {
+                    HStack(spacing: 3) {
+                        Rectangle()
+                            .stroke(Theme.amber, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+                            .frame(width: 10, height: 1)
+                        Text("成本 \(Fmt.price(pos.entryPrice))")
+                            .font(.system(size: 8.5))
+                            .foregroundColor(Theme.amber.opacity(0.85))
                     }
                 }
-                .padding(.top, 2)
+
+                if let pos = position, pos.liquidationPrice > 0, pos.liquidationPrice < 1e12 {
+                    HStack(spacing: 3) {
+                        Rectangle()
+                            .stroke(Theme.red, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+                            .frame(width: 10, height: 1)
+                        Text("强平 \(Fmt.price(pos.liquidationPrice))")
+                            .font(.system(size: 8.5))
+                            .foregroundColor(Theme.red.opacity(0.85))
+                    }
+                }
+
+                Spacer()
+
+                if let first = model.symbolCandles.first, let last = model.symbolCandles.last, first.open > 0 {
+                    let change = (last.close / first.open - 1) * 100
+                    Text("当前周期 \(String(format: "%+.2f%%", change))")
+                        .font(.system(size: 9, weight: .semibold, design: .monospaced).monospacedDigit())
+                        .foregroundColor(change >= 0 ? Theme.green : Theme.red)
+                }
             }
+            .padding(.top, 2)
         }
-        .padding(12)
+        .padding(11)
         .background(
             RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                 .fill(Theme.cardFill)
@@ -423,6 +493,84 @@ struct SymbolDetailView: View {
             RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                 .strokeBorder(Theme.cardBorder, lineWidth: 0.8)
         )
+    }
+
+    // MARK: - Crosshair Inspector HUD
+
+    private var crosshairHUD: some View {
+        HStack(spacing: 6) {
+            if let c = hoveredCandle {
+                HStack(spacing: 5) {
+                    Text(c.timestamp.formatted(date: .omitted, time: .shortened))
+                        .font(.system(size: 8.5, design: .monospaced))
+                        .foregroundColor(Theme.sub)
+
+                    HStack(spacing: 2) {
+                        Text("开")
+                            .font(.system(size: 8))
+                            .foregroundColor(Theme.dim)
+                        Text(Fmt.price(c.open))
+                            .font(.system(size: 8.5, weight: .medium, design: .monospaced).monospacedDigit())
+                            .foregroundColor(Theme.sub)
+                    }
+
+                    HStack(spacing: 2) {
+                        Text("高")
+                            .font(.system(size: 8))
+                            .foregroundColor(Theme.dim)
+                        Text(Fmt.price(c.high))
+                            .font(.system(size: 8.5, weight: .medium, design: .monospaced).monospacedDigit())
+                            .foregroundColor(Theme.sub)
+                    }
+
+                    HStack(spacing: 2) {
+                        Text("低")
+                            .font(.system(size: 8))
+                            .foregroundColor(Theme.dim)
+                        Text(Fmt.price(c.low))
+                            .font(.system(size: 8.5, weight: .medium, design: .monospaced).monospacedDigit())
+                            .foregroundColor(Theme.sub)
+                    }
+
+                    HStack(spacing: 2) {
+                        Text("收")
+                            .font(.system(size: 8))
+                            .foregroundColor(Theme.dim)
+                        Text(Fmt.price(c.close))
+                            .font(.system(size: 8.5, weight: .semibold, design: .monospaced).monospacedDigit())
+                            .foregroundColor(c.isUp ? Theme.green : Theme.red)
+                    }
+
+                    Text(String(format: "%+.2f%%", c.changePct))
+                        .font(.system(size: 8, weight: .bold, design: .monospaced).monospacedDigit())
+                        .foregroundColor(c.isUp ? Theme.green : Theme.red)
+
+                    Spacer(minLength: 2)
+
+                    if c.volume > 0 {
+                        HStack(spacing: 2) {
+                            Text("量")
+                                .font(.system(size: 8))
+                                .foregroundColor(Theme.dim)
+                            Text(Fmt.compactTurnover(c.volume))
+                                .font(.system(size: 8.5, design: .monospaced).monospacedDigit())
+                                .foregroundColor(Theme.dim)
+                        }
+                    }
+                }
+            } else {
+                HStack(spacing: 8) {
+                    Text("周期: \(model.candleInterval.title)")
+                        .font(.system(size: 8.5))
+                        .foregroundColor(Theme.dim)
+                    Text("移动鼠标至蜡烛柱查看精确 OHLCV 与量价")
+                        .font(.system(size: 8.5))
+                        .foregroundColor(Theme.dim.opacity(0.8))
+                    Spacer()
+                }
+            }
+        }
+        .frame(height: 14)
     }
 
     // MARK: - Metrics Grid
@@ -755,6 +903,180 @@ struct FundingCountdownText: View {
                     .font(.system(size: 8.5))
                     .foregroundColor(Theme.dim)
             }
+        }
+    }
+}
+
+// MARK: - Candlestick Chart View (原生微型蜡烛图 + 成交量柱)
+
+struct CandlestickChartView: View {
+    let candles: [CandleBar]
+    let entryPrice: Double
+    let liquidationPrice: Double
+    let isLong: Bool
+    @Binding var hoveredCandle: CandleBar?
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+
+            let prices = candles.flatMap { [$0.high, $0.low] }
+            let minP = prices.min() ?? 0
+            let maxP = prices.max() ?? 1
+            let pRange = max(0.000001, maxP - minP)
+            let paddedMin = max(0, minP - pRange * 0.08)
+            let paddedMax = maxP + pRange * 0.12
+            let totalRange = paddedMax - paddedMin
+
+            let priceAreaHeight = h * 0.76
+            let volAreaHeight = h * 0.20
+
+            let maxVol = candles.map(\.volume).max() ?? 1
+            let safeMaxVol = maxVol > 0 ? maxVol : 1
+
+            let count = candles.count
+            let spacing = w / CGFloat(max(1, count))
+            let barWidth = max(2.5, spacing * 0.68)
+
+            ZStack(alignment: .topLeading) {
+                // Background separation line between price area and volume area
+                Path { p in
+                    p.move(to: CGPoint(x: 0, y: priceAreaHeight + 2))
+                    p.addLine(to: CGPoint(x: w, y: priceAreaHeight + 2))
+                }
+                .stroke(Theme.controlStroke.opacity(0.4), lineWidth: 0.5)
+
+                // Entry Price Baseline (if in visible range)
+                if entryPrice >= paddedMin && entryPrice <= paddedMax {
+                    let y = priceAreaHeight - CGFloat((entryPrice - paddedMin) / totalRange) * priceAreaHeight
+                    Path { p in
+                        p.move(to: CGPoint(x: 0, y: y))
+                        p.addLine(to: CGPoint(x: w, y: y))
+                    }
+                    .stroke(Theme.amber, style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+
+                    Text("开仓 \(Fmt.price(entryPrice))")
+                        .font(.system(size: 7.5, weight: .bold))
+                        .foregroundColor(Theme.amber)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 1)
+                        .background(Capsule().fill(Theme.cardFill).overlay(Capsule().strokeBorder(Theme.amber, lineWidth: 0.6)))
+                        .position(x: w - 38, y: max(8, y - 8))
+                }
+
+                // Liquidation Price Line (if in visible range)
+                if liquidationPrice >= paddedMin && liquidationPrice <= paddedMax && liquidationPrice < 1e12 {
+                    let y = priceAreaHeight - CGFloat((liquidationPrice - paddedMin) / totalRange) * priceAreaHeight
+                    Path { p in
+                        p.move(to: CGPoint(x: 0, y: y))
+                        p.addLine(to: CGPoint(x: w, y: y))
+                    }
+                    .stroke(Theme.red, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+
+                    Text("强平 \(Fmt.price(liquidationPrice))")
+                        .font(.system(size: 7.5, weight: .bold))
+                        .foregroundColor(Theme.red)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 1)
+                        .background(Capsule().fill(Theme.cardFill).overlay(Capsule().strokeBorder(Theme.red, lineWidth: 0.6)))
+                        .position(x: w - 38, y: max(8, y - 8))
+                }
+
+                // Candlestick bars & Volume bars
+                ForEach(Array(candles.enumerated()), id: \.element.id) { idx, candle in
+                    let cx = CGFloat(idx) * spacing + spacing / 2
+                    let isUp = candle.isUp
+                    let color = isUp ? Theme.green : Theme.red
+
+                    // Price Y values
+                    let highY = priceAreaHeight - CGFloat((candle.high - paddedMin) / totalRange) * priceAreaHeight
+                    let lowY = priceAreaHeight - CGFloat((candle.low - paddedMin) / totalRange) * priceAreaHeight
+                    let openY = priceAreaHeight - CGFloat((candle.open - paddedMin) / totalRange) * priceAreaHeight
+                    let closeY = priceAreaHeight - CGFloat((candle.close - paddedMin) / totalRange) * priceAreaHeight
+
+                    let bodyTop = min(openY, closeY)
+                    let bodyHeight = max(1.5, abs(openY - closeY))
+
+                    // Wick Line
+                    Path { p in
+                        p.move(to: CGPoint(x: cx, y: highY))
+                        p.addLine(to: CGPoint(x: cx, y: lowY))
+                    }
+                    .stroke(color, lineWidth: 1.0)
+
+                    // Body Rectangle
+                    RoundedRectangle(cornerRadius: 1)
+                        .fill(color)
+                        .frame(width: barWidth, height: bodyHeight)
+                        .position(x: cx, y: bodyTop + bodyHeight / 2)
+
+                    // Volume Bar (at bottom)
+                    let vHeight = max(1.5, CGFloat(candle.volume / safeMaxVol) * volAreaHeight)
+                    RoundedRectangle(cornerRadius: 0.5)
+                        .fill(color.opacity(0.38))
+                        .frame(width: barWidth, height: vHeight)
+                        .position(x: cx, y: h - vHeight / 2)
+                }
+
+                // High / Low Peak Badges
+                if let maxIdx = candles.firstIndex(where: { $0.high == maxP }),
+                   let minIdx = candles.firstIndex(where: { $0.low == minP }) {
+                    let highX = CGFloat(maxIdx) * spacing + spacing / 2
+                    let highY = priceAreaHeight - CGFloat((maxP - paddedMin) / totalRange) * priceAreaHeight
+                    Text("高 \(Fmt.price(maxP))")
+                        .font(.system(size: 7.5, weight: .semibold, design: .monospaced))
+                        .foregroundColor(Theme.sub)
+                        .padding(.horizontal, 3.5)
+                        .padding(.vertical, 1)
+                        .background(Capsule().fill(Theme.controlFill.opacity(0.85)))
+                        .position(x: min(max(40, highX), w - 40), y: max(7, highY - 9))
+
+                    let lowX = CGFloat(minIdx) * spacing + spacing / 2
+                    let lowY = priceAreaHeight - CGFloat((minP - paddedMin) / totalRange) * priceAreaHeight
+                    Text("低 \(Fmt.price(minP))")
+                        .font(.system(size: 7.5, weight: .semibold, design: .monospaced))
+                        .foregroundColor(Theme.dim)
+                        .padding(.horizontal, 3.5)
+                        .padding(.vertical, 1)
+                        .background(Capsule().fill(Theme.controlFill.opacity(0.85)))
+                        .position(x: min(max(40, lowX), w - 40), y: min(priceAreaHeight - 6, lowY + 9))
+                }
+
+                // Crosshair Cursor & Highlight Dot
+                if let hovered = hoveredCandle,
+                   let hoverIdx = candles.firstIndex(where: { $0.id == hovered.id }) {
+                    let hx = CGFloat(hoverIdx) * spacing + spacing / 2
+                    let hy = priceAreaHeight - CGFloat((hovered.close - paddedMin) / totalRange) * priceAreaHeight
+
+                    Path { p in
+                        p.move(to: CGPoint(x: hx, y: 0))
+                        p.addLine(to: CGPoint(x: hx, y: h))
+                        p.move(to: CGPoint(x: 0, y: hy))
+                        p.addLine(to: CGPoint(x: w, y: hy))
+                    }
+                    .stroke(Theme.text.opacity(0.35), style: StrokeStyle(lineWidth: 0.8, dash: [3, 3]))
+
+                    Circle()
+                        .fill(hovered.isUp ? Theme.green : Theme.red)
+                        .frame(width: 5, height: 5)
+                        .position(x: hx, y: hy)
+                }
+            }
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { val in
+                        let x = val.location.x
+                        let idx = Int(x / spacing)
+                        if idx >= 0 && idx < candles.count {
+                            hoveredCandle = candles[idx]
+                        }
+                    }
+                    .onEnded { _ in
+                        hoveredCandle = nil
+                    }
+            )
         }
     }
 }
