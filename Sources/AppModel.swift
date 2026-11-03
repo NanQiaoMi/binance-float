@@ -53,6 +53,8 @@ final class AppModel: ObservableObject {
     @Published var isCandlesLoading = false
     @Published var candleInterval: CandleInterval = .m15
     @Published var candleChartStyle: CandleChartStyle = .candle
+    @Published var symbolOrderBook: OrderBook? = nil
+    @Published var isOrderBookLoading = false
 
     @Published var settings: AppSettings {
         didSet {
@@ -93,6 +95,8 @@ final class AppModel: ObservableObject {
     private var tickerTimer: Timer?
     private var candleTask: Task<Void, Never>?
     private var candleTimer: Timer?
+    private var orderBookTask: Task<Void, Never>?
+    private var orderBookTimer: Timer?
 
     init() {
         var loaded = AppSettings.load()
@@ -902,17 +906,24 @@ final class AppModel: ObservableObject {
         candleTask = nil
         candleTimer?.invalidate()
         candleTimer = nil
+        orderBookTask?.cancel()
+        orderBookTask = nil
+        orderBookTimer?.invalidate()
+        orderBookTimer = nil
 
         guard let symbol else {
             selectedTicker = nil
             isTickerLoading = false
             symbolCandles = []
             isCandlesLoading = false
+            symbolOrderBook = nil
+            isOrderBookLoading = false
             return
         }
 
         fetchSelectedTicker(symbol: symbol)
         fetchSymbolCandles(symbol: symbol)
+        fetchSelectedOrderBook(symbol: symbol)
 
         tickerTimer = Timer.scheduledTimer(withTimeInterval: 6.0, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
@@ -925,6 +936,37 @@ final class AppModel: ObservableObject {
             Task { @MainActor [weak self] in
                 guard let self, let sym = self.selectedSymbol, sym == symbol else { return }
                 self.fetchSymbolCandles(symbol: sym)
+            }
+        }
+
+        orderBookTimer = Timer.scheduledTimer(withTimeInterval: 2.5, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, let sym = self.selectedSymbol, sym == symbol else { return }
+                self.fetchSelectedOrderBook(symbol: sym)
+            }
+        }
+    }
+
+    func fetchSelectedOrderBook(symbol: String) {
+        orderBookTask?.cancel()
+        if symbolOrderBook == nil {
+            isOrderBookLoading = true
+        }
+        orderBookTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let ob: OrderBook
+                if self.settings.exchange == .okx {
+                    ob = try await self.okxAPI.fetchOrderBook(symbol: symbol, limit: 5, testnet: self.settings.testnet)
+                } else {
+                    ob = try await self.binanceAPI.fetchOrderBook(symbol: symbol, limit: 5, testnet: self.settings.testnet)
+                }
+                guard !Task.isCancelled, self.selectedSymbol == symbol else { return }
+                self.symbolOrderBook = ob
+                self.isOrderBookLoading = false
+            } catch {
+                guard !Task.isCancelled else { return }
+                self.isOrderBookLoading = false
             }
         }
     }
@@ -991,6 +1033,14 @@ extension AppModel: MarketStreamDelegate {
                 current.lastUpdated = Date()
                 self.selectedTicker = current
             }
+        }
+    }
+
+    func marketStreamDidUpdateOrderBook(symbol: String, bids: [(price: Double, quantity: Double)], asks: [(price: Double, quantity: Double)]) {
+        Task { @MainActor in
+            guard self.selectedSymbol == symbol else { return }
+            self.symbolOrderBook = OrderBook.build(symbol: symbol, rawBids: bids, rawAsks: asks)
+            self.isOrderBookLoading = false
         }
     }
 
