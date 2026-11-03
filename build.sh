@@ -28,6 +28,7 @@ swiftc -O \
   -framework Combine \
   -framework CryptoKit \
   -framework CFNetwork \
+  -framework UserNotifications \
   "$ROOT"/Sources/*.swift \
   -o "$APP/Contents/MacOS/BinanceFloat"
 

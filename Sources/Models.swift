@@ -87,6 +87,18 @@ struct Position: Identifiable, Equatable {
         }
     }
 
+    var isCriticalRisk: Bool {
+        if let dist = liquidationDistancePct, dist <= 5.0 { return true }
+        if adlRanking >= 4 { return true }
+        return false
+    }
+
+    var isWarningRisk: Bool {
+        if isCriticalRisk { return false }
+        if let dist = liquidationDistancePct, dist <= 10.0 { return true }
+        return false
+    }
+
     func updating(markPrice newPrice: Double) -> Position {
         let newPnl: Double
         if symbol.contains("-") {

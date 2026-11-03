@@ -9,6 +9,7 @@ struct SymbolDetailView: View {
     @AppStorage("SymbolDetailRangeV1") private var selectedRangeRaw = ChartRange.hour24.rawValue
     @State private var hoverPoint: Double? = nil
     @State private var hoveredCandle: CandleBar? = nil
+    @State private var pulseWarning: Bool = false
 
     private var selectedRange: ChartRange {
         ChartRange(rawValue: selectedRangeRaw) ?? .hour24
@@ -108,6 +109,9 @@ struct SymbolDetailView: View {
             .frame(width: 0, height: 0)
         }
         .onAppear {
+            withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
+                pulseWarning = true
+            }
             model.refreshPositionSeriesIfNeeded(force: false)
             model.fetchSelectedTicker(symbol: symbol)
             model.fetchSymbolCandles(symbol: symbol)
@@ -412,6 +416,19 @@ struct SymbolDetailView: View {
                     Text(symbolFullName)
                         .font(.system(size: 9, design: .monospaced))
                         .foregroundColor(Theme.dim)
+
+                    if let pos = position, pos.isCriticalRisk && model.settings.enableRiskAlerts {
+                        HStack(spacing: 3) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .font(.system(size: 8))
+                            Text(pos.adlRanking >= 4 ? "ADL 第\(pos.adlRanking)档高危" : "强平极危 距\(String(format: "%.1f%%", pos.liquidationDistancePct ?? 0))")
+                                .font(.system(size: 8.5, weight: .bold))
+                        }
+                        .foregroundColor(Theme.red)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1.5)
+                        .background(Capsule().fill(Theme.red.opacity(pulseWarning ? 0.22 : 0.10)))
+                    }
                 }
 
                 Spacer()
@@ -486,10 +503,18 @@ struct SymbolDetailView: View {
             RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                 .fill(Theme.cardFill)
         )
-        .overlay(
-            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
-                .strokeBorder(Theme.cardBorder, lineWidth: 0.8)
-        )
+        .overlay {
+            if position?.isCriticalRisk == true && model.settings.enableRiskAlerts {
+                RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                    .strokeBorder(Theme.red.opacity(pulseWarning ? 0.9 : 0.3), lineWidth: 1.5)
+            } else if position?.isWarningRisk == true && model.settings.enableRiskAlerts {
+                RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                    .strokeBorder(Theme.amber.opacity(0.8), lineWidth: 1.2)
+            } else {
+                RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                    .strokeBorder(Theme.cardBorder, lineWidth: 0.8)
+            }
+        }
     }
 
     private func adlIndicator(ranking: Int) -> some View {
