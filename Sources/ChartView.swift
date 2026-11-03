@@ -681,25 +681,41 @@ struct EquityChartCard: View {
     }
 
     private var emptyPlot: some View {
-        VStack(spacing: 6) {
-            HStack(spacing: 5) {
-                Circle().fill(Theme.green.opacity(0.5)).frame(width: 4, height: 4)
-                Text("正在积累曲线数据…")
-                    .font(.system(size: 9))
-                    .foregroundColor(Theme.sub)
+        VStack(spacing: 8) {
+            ZStack {
+                Path { path in
+                    path.move(to: CGPoint(x: 24, y: 26))
+                    path.addCurve(to: CGPoint(x: 180, y: 18),
+                                  control1: CGPoint(x: 70, y: 10),
+                                  control2: CGPoint(x: 130, y: 38))
+                    path.addCurve(to: CGPoint(x: 340, y: 22),
+                                  control1: CGPoint(x: 230, y: 2),
+                                  control2: CGPoint(x: 290, y: 32))
+                }
+                .stroke(Theme.controlStroke.opacity(0.85), style: StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round, dash: [4, 6]))
+                .frame(height: 40)
+
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(Theme.green)
+                        .frame(width: 5, height: 5)
+                    Text("正在积累曲线数据…")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundColor(Theme.sub)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(
+                    Capsule()
+                        .fill(Theme.selectedFill)
+                        .overlay(Capsule().strokeBorder(Theme.controlStroke, lineWidth: 0.5))
+                )
             }
-            Text("每 10 秒记录一次")
-                .font(.system(size: 7.5))
+            Text("每 10 秒自动记录一次采样点")
+                .font(.system(size: 8.5))
                 .foregroundColor(Theme.dim)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .overlay {
-            Path { path in
-                path.move(to: CGPoint(x: 20, y: 50))
-                path.addLine(to: CGPoint(x: 360, y: 50))
-            }
-            .stroke(Color.white.opacity(0.04), style: StrokeStyle(lineWidth: 0.7, dash: [3, 4]))
-        }
     }
 
     private var privacyOverlay: some View {
@@ -724,7 +740,9 @@ struct EquityChartCard: View {
         HStack(spacing: 6) {
             Text(data.map { ChartFormat.axis($0.start, range: range) } ?? "")
             Spacer(minLength: 2)
-            Text(data.map { "记录 \(Fmt.duration($0.span))" } ?? "每 10 秒采样")
+            if let data {
+                Text("记录 \(Fmt.duration(data.span))")
+            }
             Spacer(minLength: 2)
             Text(data.map { ChartFormat.axis($0.end, range: range) } ?? "")
         }
