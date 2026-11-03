@@ -4,3 +4,9 @@
 dist/*.app/
 dist/*.zip
 *.log
+.DS_Store
+promo/
+promo2/
+*.mp4
+*.wav
+config.json
