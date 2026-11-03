@@ -49,6 +49,10 @@ final class AppModel: ObservableObject {
     }
     @Published var selectedTicker: MarketTicker? = nil
     @Published var isTickerLoading = false
+    @Published var symbolCandles: [CandleBar] = []
+    @Published var isCandlesLoading = false
+    @Published var candleInterval: CandleInterval = .m15
+    @Published var candleChartStyle: CandleChartStyle = .candle
 
     @Published var settings: AppSettings {
         didSet {
@@ -87,6 +91,8 @@ final class AppModel: ObservableObject {
     private let anomalyHistoryStore = AnomalyHistoryStore.shared
     private var tickerTask: Task<Void, Never>?
     private var tickerTimer: Timer?
+    private var candleTask: Task<Void, Never>?
+    private var candleTimer: Timer?
 
     init() {
         var loaded = AppSettings.load()
@@ -127,6 +133,8 @@ final class AppModel: ObservableObject {
         anomalyClearTask?.cancel()
         tickerTimer?.invalidate()
         tickerTask?.cancel()
+        candleTimer?.invalidate()
+        candleTask?.cancel()
         if let wakeObserver {
             NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
         }
@@ -859,24 +867,64 @@ final class AppModel: ObservableObject {
     }
 
     @MainActor
+    func fetchSymbolCandles(symbol: String, interval: CandleInterval? = nil) {
+        let inter = interval ?? self.candleInterval
+        guard !symbol.isEmpty else { return }
+        isCandlesLoading = symbolCandles.isEmpty
+        candleTask?.cancel()
+        candleTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let bars: [CandleBar]
+                if self.settings.exchange == .binance {
+                    bars = try await self.binanceAPI.fetchCandles(symbol: symbol, interval: inter, limit: 32, testnet: self.settings.testnet)
+                } else {
+                    bars = try await self.okxAPI.fetchCandles(symbol: symbol, interval: inter, limit: 32, testnet: self.settings.testnet)
+                }
+                guard !Task.isCancelled, self.selectedSymbol == symbol else { return }
+                self.symbolCandles = bars
+                self.isCandlesLoading = false
+            } catch {
+                guard !Task.isCancelled, self.selectedSymbol == symbol else { return }
+                self.isCandlesLoading = false
+            }
+        }
+    }
+
+    @MainActor
     private func onSelectedSymbolChanged(_ symbol: String?) {
         marketStream?.setFocusedSymbol(symbol)
         tickerTask?.cancel()
         tickerTask = nil
         tickerTimer?.invalidate()
         tickerTimer = nil
+        candleTask?.cancel()
+        candleTask = nil
+        candleTimer?.invalidate()
+        candleTimer = nil
 
         guard let symbol else {
             selectedTicker = nil
             isTickerLoading = false
+            symbolCandles = []
+            isCandlesLoading = false
             return
         }
 
         fetchSelectedTicker(symbol: symbol)
+        fetchSymbolCandles(symbol: symbol)
+
         tickerTimer = Timer.scheduledTimer(withTimeInterval: 6.0, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self, let sym = self.selectedSymbol, sym == symbol else { return }
                 self.fetchSelectedTicker(symbol: sym)
+            }
+        }
+
+        candleTimer = Timer.scheduledTimer(withTimeInterval: 8.0, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, let sym = self.selectedSymbol, sym == symbol else { return }
+                self.fetchSymbolCandles(symbol: sym)
             }
         }
     }
@@ -887,6 +935,10 @@ final class AppModel: ObservableObject {
 extension AppModel: MarketStreamDelegate {
     func marketStreamDidUpdatePrice(symbol: String, price: Double) {
         Task { @MainActor in
+            if self.selectedSymbol == symbol && !self.symbolCandles.isEmpty {
+                let lastIdx = self.symbolCandles.count - 1
+                self.symbolCandles[lastIdx].update(latestPrice: price)
+            }
             guard let current = self.portfolio else { return }
             var updated = false
             var newPositions = current.positions
@@ -923,6 +975,10 @@ extension AppModel: MarketStreamDelegate {
     func marketStreamDidUpdateTicker(symbol: String, lastPrice: Double, high24h: Double?, low24h: Double?, open24h: Double?, volCcy24h: Double?) {
         Task { @MainActor in
             guard self.selectedSymbol == symbol else { return }
+            if !self.symbolCandles.isEmpty {
+                let lastIdx = self.symbolCandles.count - 1
+                self.symbolCandles[lastIdx].update(latestPrice: lastPrice)
+            }
             if var current = self.selectedTicker {
                 current.lastPrice = lastPrice
                 if let high24h, high24h > 0 { current.high24h = high24h }

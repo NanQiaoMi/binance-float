@@ -107,6 +107,72 @@ struct MarketTicker: Equatable {
     }
 }
 
+enum CandleInterval: String, CaseIterable, Identifiable, Codable {
+    case m15 = "15m"
+    case h1 = "1h"
+    case h4 = "4h"
+    case d1 = "1d"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .m15: return "15m"
+        case .h1: return "1H"
+        case .h4: return "4H"
+        case .d1: return "1D"
+        }
+    }
+
+    var binanceInterval: String {
+        switch self {
+        case .m15: return "15m"
+        case .h1: return "1h"
+        case .h4: return "4h"
+        case .d1: return "1d"
+        }
+    }
+
+    var okxBar: String {
+        switch self {
+        case .m15: return "15m"
+        case .h1: return "1H"
+        case .h4: return "4H"
+        case .d1: return "1D"
+        }
+    }
+}
+
+enum CandleChartStyle: String, CaseIterable, Identifiable, Codable {
+    case candle = "candle"
+    case line = "line"
+
+    var id: String { rawValue }
+    var title: String { self == .candle ? "蜡烛图" : "折线" }
+    var icon: String { self == .candle ? "chart.bar.xaxis" : "chart.xyaxis.line" }
+}
+
+struct CandleBar: Identifiable, Equatable {
+    var id: Double { timestamp.timeIntervalSince1970 }
+    let timestamp: Date
+    let open: Double
+    var high: Double
+    var low: Double
+    var close: Double
+    var volume: Double
+
+    var isUp: Bool { close >= open }
+    var change: Double { close - open }
+    var changePct: Double { open > 0 ? (close - open) / open * 100 : 0 }
+
+    mutating func update(latestPrice: Double) {
+        guard latestPrice > 0 else { return }
+        if latestPrice > high { high = latestPrice }
+        if latestPrice < low { low = latestPrice }
+        close = latestPrice
+    }
+}
+
 enum PositionSort: String, CaseIterable, Identifiable {
     case exchange
     case pnl

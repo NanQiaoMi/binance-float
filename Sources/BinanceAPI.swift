@@ -167,6 +167,45 @@ final class BinanceAPI {
         }
     }
 
+    /// Fetches full OHLCV candlestick bars for a given symbol.
+    func fetchCandles(symbol: String, interval: CandleInterval, limit: Int = 32, testnet: Bool) async throws -> [CandleBar] {
+        guard var components = URLComponents(
+            url: Self.baseURL(testnet: testnet).appendingPathComponent("/fapi/v1/klines"),
+            resolvingAgainstBaseURL: false
+        ) else {
+            throw BinanceAPIError(code: 0, status: 0, apiMessage: "无法构造 K 线 URL")
+        }
+        components.queryItems = [
+            URLQueryItem(name: "symbol", value: symbol),
+            URLQueryItem(name: "interval", value: interval.binanceInterval),
+            URLQueryItem(name: "limit", value: String(limit)),
+        ]
+        guard let url = components.url else {
+            throw BinanceAPIError(code: 0, status: 0, apiMessage: "无法构造 K 线 URL")
+        }
+        let data = try await perform(URLRequest(url: url))
+        guard let rows = try JSONSerialization.jsonObject(with: data) as? [[Any]] else {
+            return []
+        }
+        return rows.compactMap { row in
+            guard row.count > 5 else { return nil }
+            let openTimeMS = (row[0] as? NSNumber)?.doubleValue ?? (row[0] as? Double) ?? Double((row[0] as? String) ?? "") ?? 0
+            guard openTimeMS > 0 else { return nil }
+            let open = Double((row[1] as? String) ?? "") ?? (row[1] as? NSNumber)?.doubleValue ?? 0
+            let high = Double((row[2] as? String) ?? "") ?? (row[2] as? NSNumber)?.doubleValue ?? 0
+            let low = Double((row[3] as? String) ?? "") ?? (row[3] as? NSNumber)?.doubleValue ?? 0
+            let close = Double((row[4] as? String) ?? "") ?? (row[4] as? NSNumber)?.doubleValue ?? 0
+            let vol = Double((row[7] as? String) ?? "") ?? Double((row[5] as? String) ?? "") ?? 0
+            guard open > 0, high > 0, low > 0, close > 0 else { return nil }
+            return CandleBar(timestamp: Date(timeIntervalSince1970: openTimeMS / 1000.0),
+                             open: open,
+                             high: high,
+                             low: low,
+                             close: close,
+                             volume: vol)
+        }
+    }
+
     /// Fetches 24hr ticker and funding rate / index price for a given symbol.
     func fetchTicker(symbol: String, testnet: Bool) async throws -> MarketTicker {
         var tickerComps = URLComponents(url: Self.baseURL(testnet: testnet).appendingPathComponent("/fapi/v1/ticker/24hr"), resolvingAgainstBaseURL: false)
