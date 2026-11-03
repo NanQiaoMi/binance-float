@@ -122,6 +122,22 @@ enum Fmt {
         return money(value)
     }
 
+    static func compactTurnover(_ value: Double) -> String {
+        guard value.isFinite else { return "--" }
+        let a = abs(value)
+        if a >= 1_000_000_000 { return String(format: "%.2fB", value / 1_000_000_000) }
+        if a >= 1_000_000 { return String(format: "%.2fM", value / 1_000_000) }
+        if a >= 1_000 { return String(format: "%.1fK", value / 1_000) }
+        return String(format: "%.0f", value)
+    }
+
+    static func fundingRate(_ value: Double) -> String {
+        guard value.isFinite else { return "--" }
+        let pct = value * 100.0
+        let sign = pct > 0 ? "+" : ""
+        return String(format: "%@%.4f%%", sign, pct)
+    }
+
     static func duration(_ seconds: TimeInterval) -> String {
         guard seconds.isFinite, seconds > 0 else { return "刚刚" }
         if seconds < 60 { return "\(Int(seconds.rounded())) 秒" }

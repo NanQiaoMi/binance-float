@@ -38,7 +38,17 @@ final class AppModel: ObservableObject {
     @Published var showCredentialGuide = false
     @Published var showManualCredentialSheet = false
     @Published var isTransitioning = false
-    @Published var selectedSymbol: String? = nil
+    @Published var selectedSymbol: String? = nil {
+        didSet {
+            guard oldValue != selectedSymbol else { return }
+            let sym = selectedSymbol
+            Task { @MainActor [weak self] in
+                self?.onSelectedSymbolChanged(sym)
+            }
+        }
+    }
+    @Published var selectedTicker: MarketTicker? = nil
+    @Published var isTickerLoading = false
 
     @Published var settings: AppSettings {
         didSet {
@@ -75,6 +85,8 @@ final class AppModel: ObservableObject {
     private var lastAnomalyAt: [String: Date] = [:]
     private var anomalyClearTask: Task<Void, Never>?
     private let anomalyHistoryStore = AnomalyHistoryStore.shared
+    private var tickerTask: Task<Void, Never>?
+    private var tickerTimer: Timer?
 
     init() {
         var loaded = AppSettings.load()
@@ -103,6 +115,9 @@ final class AppModel: ObservableObject {
         stream.delegate = self
         if let sym = env["BNF_SYMBOL"] {
             self.selectedSymbol = sym
+            Task { @MainActor [weak self] in
+                self?.onSelectedSymbolChanged(sym)
+            }
         }
     }
 
@@ -110,6 +125,8 @@ final class AppModel: ObservableObject {
         marketStream?.stop()
         timer?.invalidate()
         anomalyClearTask?.cancel()
+        tickerTimer?.invalidate()
+        tickerTask?.cancel()
         if let wakeObserver {
             NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
         }
@@ -814,6 +831,55 @@ final class AppModel: ObservableObject {
         settings.save()
         NSApp.terminate(nil)
     }
+
+    // MARK: - Selected Symbol Ticker
+
+    @MainActor
+    func fetchSelectedTicker(symbol: String) {
+        guard !symbol.isEmpty else { return }
+        isTickerLoading = (selectedTicker == nil)
+        tickerTask?.cancel()
+        tickerTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let ticker: MarketTicker
+                if self.settings.exchange == .binance {
+                    ticker = try await self.binanceAPI.fetchTicker(symbol: symbol, testnet: self.settings.testnet)
+                } else {
+                    ticker = try await self.okxAPI.fetchTicker(symbol: symbol, testnet: self.settings.testnet)
+                }
+                guard !Task.isCancelled, self.selectedSymbol == symbol else { return }
+                self.selectedTicker = ticker
+                self.isTickerLoading = false
+            } catch {
+                guard !Task.isCancelled, self.selectedSymbol == symbol else { return }
+                self.isTickerLoading = false
+            }
+        }
+    }
+
+    @MainActor
+    private func onSelectedSymbolChanged(_ symbol: String?) {
+        marketStream?.setFocusedSymbol(symbol)
+        tickerTask?.cancel()
+        tickerTask = nil
+        tickerTimer?.invalidate()
+        tickerTimer = nil
+
+        guard let symbol else {
+            selectedTicker = nil
+            isTickerLoading = false
+            return
+        }
+
+        fetchSelectedTicker(symbol: symbol)
+        tickerTimer = Timer.scheduledTimer(withTimeInterval: 6.0, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, let sym = self.selectedSymbol, sym == symbol else { return }
+                self.fetchSelectedTicker(symbol: sym)
+            }
+        }
+    }
 }
 
 // MARK: - MarketStreamDelegate
@@ -836,6 +902,38 @@ extension AppModel: MarketStreamDelegate {
                 let fresh = current.updating(positions: newPositions)
                 self.portfolio = fresh
                 self.recordHistory(fresh)
+            }
+        }
+    }
+
+    func marketStreamDidUpdateMarkInfo(symbol: String, markPrice: Double, indexPrice: Double?, fundingRate: Double?, nextFundingTime: Date?) {
+        Task { @MainActor in
+            guard self.selectedSymbol == symbol else { return }
+            if var current = self.selectedTicker {
+                if markPrice > 0 { current.markPrice = markPrice }
+                if let indexPrice, indexPrice > 0 { current.indexPrice = indexPrice }
+                if let fundingRate { current.fundingRate = fundingRate }
+                if let nextFundingTime { current.nextFundingTime = nextFundingTime }
+                current.lastUpdated = Date()
+                self.selectedTicker = current
+            }
+        }
+    }
+
+    func marketStreamDidUpdateTicker(symbol: String, lastPrice: Double, high24h: Double?, low24h: Double?, open24h: Double?, volCcy24h: Double?) {
+        Task { @MainActor in
+            guard self.selectedSymbol == symbol else { return }
+            if var current = self.selectedTicker {
+                current.lastPrice = lastPrice
+                if let high24h, high24h > 0 { current.high24h = high24h }
+                if let low24h, low24h > 0 { current.low24h = low24h }
+                if let open24h, open24h > 0 {
+                    current.priceChange24h = lastPrice - open24h
+                    current.priceChangePercent24h = (lastPrice - open24h) / open24h * 100
+                }
+                if let volCcy24h, volCcy24h > 0 { current.quoteVolume24h = volCcy24h }
+                current.lastUpdated = Date()
+                self.selectedTicker = current
             }
         }
     }

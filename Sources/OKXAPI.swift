@@ -165,6 +165,81 @@ final class OKXAPI {
         return Array(closes)
     }
 
+    /// Fetches 24hr ticker and funding rate for a given OKX contract.
+    func fetchTicker(symbol: String, testnet: Bool) async throws -> MarketTicker {
+        var instId = symbol
+        if !instId.contains("-") {
+            if instId.hasSuffix("USDT") {
+                let base = String(instId.dropLast(4))
+                instId = "\(base)-USDT-SWAP"
+            }
+        }
+        var tickerComps = URLComponents(url: Self.baseURL.appendingPathComponent("/api/v5/market/ticker"), resolvingAgainstBaseURL: false)
+        tickerComps?.queryItems = [URLQueryItem(name: "instId", value: instId)]
+        guard let tickerURL = tickerComps?.url else { throw OKXAPIError(code: "0", status: 0, apiMessage: "URL 错误") }
+
+        var fundingComps = URLComponents(url: Self.baseURL.appendingPathComponent("/api/v5/public/funding-rate"), resolvingAgainstBaseURL: false)
+        fundingComps?.queryItems = [URLQueryItem(name: "instId", value: instId)]
+        guard let fundingURL = fundingComps?.url else { throw OKXAPIError(code: "0", status: 0, apiMessage: "URL 错误") }
+
+        var markComps = URLComponents(url: Self.baseURL.appendingPathComponent("/api/v5/public/mark-price"), resolvingAgainstBaseURL: false)
+        markComps?.queryItems = [URLQueryItem(name: "instType", value: "SWAP"), URLQueryItem(name: "instId", value: instId)]
+        guard let markURL = markComps?.url else { throw OKXAPIError(code: "0", status: 0, apiMessage: "URL 错误") }
+
+        let tickerReq = URLRequest(url: tickerURL)
+        let fundingReq = URLRequest(url: fundingURL)
+        let markReq = URLRequest(url: markURL)
+
+        async let tData = perform(tickerReq)
+        async let fData = perform(fundingReq)
+        async let mData = perform(markReq)
+
+        let (tickerBytes, fundingBytes, markBytes) = try await (tData, fData, mData)
+
+        let tObj = (try? JSONSerialization.jsonObject(with: tickerBytes) as? [String: Any])?["data"] as? [[String: Any]]
+        let fObj = (try? JSONSerialization.jsonObject(with: fundingBytes) as? [String: Any])?["data"] as? [[String: Any]]
+        let mObj = (try? JSONSerialization.jsonObject(with: markBytes) as? [String: Any])?["data"] as? [[String: Any]]
+
+        let tItem = tObj?.first ?? [:]
+        let fItem = fObj?.first ?? [:]
+        let mItem = mObj?.first ?? [:]
+
+        let lastPrice = Double((tItem["last"] as? String) ?? "") ?? 0
+        let open24h = Double((tItem["open24h"] as? String) ?? "") ?? 0
+        let high24h = Double((tItem["high24h"] as? String) ?? "") ?? 0
+        let low24h = Double((tItem["low24h"] as? String) ?? "") ?? 0
+        let volume24h = Double((tItem["vol24h"] as? String) ?? "") ?? 0
+        let quoteVolume24h = Double((tItem["volCcy24h"] as? String) ?? "") ?? 0
+        let markPrice = Double((mItem["markPx"] as? String) ?? "") ?? (Double((tItem["last"] as? String) ?? "") ?? 0)
+        let indexPrice = Double((mItem["idxPx"] as? String) ?? "") ?? markPrice
+
+        let priceChange = open24h > 0 ? (lastPrice - open24h) : 0
+        let priceChangePct = open24h > 0 ? (lastPrice - open24h) / open24h * 100 : 0
+
+        let fundingRate = Double((fItem["fundingRate"] as? String) ?? "")
+        let nextFundingTime: Date? = {
+            if let msStr = fItem["nextFundingTime"] as? String ?? fItem["fundingTime"] as? String,
+               let ms = Double(msStr), ms > 0 {
+                return Date(timeIntervalSince1970: ms / 1000.0)
+            }
+            return nil
+        }()
+
+        return MarketTicker(symbol: symbol,
+                            lastPrice: lastPrice > 0 ? lastPrice : markPrice,
+                            markPrice: markPrice > 0 ? markPrice : lastPrice,
+                            indexPrice: indexPrice,
+                            priceChange24h: priceChange,
+                            priceChangePercent24h: priceChangePct,
+                            high24h: high24h,
+                            low24h: low24h,
+                            volume24h: volume24h,
+                            quoteVolume24h: quoteVolume24h,
+                            fundingRate: fundingRate,
+                            nextFundingTime: nextFundingTime,
+                            lastUpdated: Date())
+    }
+
     static func probe(pair: KeyPair, testnet: Bool, settings: AppSettings) async -> ProbeResult {
         let api = OKXAPI(settings: settings)
         do {
