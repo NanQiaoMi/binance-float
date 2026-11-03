@@ -7,7 +7,18 @@ final class AppModel: ObservableObject {
     @Published private(set) var lastError: String?
     @Published private(set) var lastUpdated: Date?
     @Published private(set) var isRefreshing = false
-    var panelVisible = true
+    @Published private(set) var isRealTimeStreamConnected = false
+    var panelVisible = true {
+        didSet {
+            guard started, oldValue != panelVisible else { return }
+            if panelVisible {
+                marketStream?.resume()
+                Task { @MainActor in await refresh(force: true) }
+            } else {
+                marketStream?.pause()
+            }
+        }
+    }
     @Published private(set) var credentialsStatusText = "正在读取密钥…"
     @Published private(set) var credentialsOK = false
     @Published private(set) var credentialSourcePath: String = ""
@@ -38,6 +49,7 @@ final class AppModel: ObservableObject {
     let store = CredentialStore.shared
     private var binanceAPI: BinanceAPI
     private var okxAPI: OKXAPI
+    private var marketStream: MarketStream?
     private var stored: StoredCredentials?
     private var currentPair: KeyPair?
     private var timer: Timer?
@@ -84,10 +96,14 @@ final class AppModel: ObservableObject {
         self.settings = loaded
         self.binanceAPI = BinanceAPI(settings: loaded)
         self.okxAPI = OKXAPI(settings: loaded)
+        let stream = MarketStream(settings: loaded)
+        self.marketStream = stream
         self.currentPair = nil
+        stream.delegate = self
     }
 
     deinit {
+        marketStream?.stop()
         timer?.invalidate()
         anomalyClearTask?.cancel()
         if let wakeObserver {
@@ -138,6 +154,7 @@ final class AppModel: ObservableObject {
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
         ) { [weak self] _ in
             guard let self else { return }
+            self.marketStream?.resume()
             Task { @MainActor in await self.refresh(force: true) }
         }
         chartRangeObserver = NotificationCenter.default.addObserver(
@@ -187,6 +204,7 @@ final class AppModel: ObservableObject {
             return
         }
         startTimer()
+        marketStream?.start()
         await refresh()
     }
 
@@ -218,6 +236,9 @@ final class AppModel: ObservableObject {
     func refresh(force: Bool = false) async {
         guard started, !isRefreshing, panelVisible else { return }
         if !force, let next = nextRetryAt, Date() < next { return }
+        if !force, isRealTimeStreamConnected, let last = lastUpdated, Date().timeIntervalSince(last) < 25 {
+            return
+        }
         guard let pair = currentPair else {
             if status != .idle {
                 status = .idle
@@ -249,6 +270,8 @@ final class AppModel: ObservableObject {
             nextRetryAt = nil
             autoRetryScheduled = false
             recordHistory(fresh)
+            let symbols = Set(fresh.positions.map(\.symbol))
+            marketStream?.updateSubscribedSymbols(symbols)
             if anomalyAlertsEnabled, let previousPortfolio {
                 let result = AnomalyDetector.detect(previous: previousPortfolio,
                                                     current: fresh,
@@ -406,6 +429,10 @@ final class AppModel: ObservableObject {
             return
         }
         settings.save()
+
+        if old.exchange != settings.exchange || old.testnet != settings.testnet || old.proxyMode != settings.proxyMode || old.proxyHost != settings.proxyHost || old.proxyPort != settings.proxyPort {
+            marketStream?.configure(exchange: settings.exchange, testnet: settings.testnet, settings: settings)
+        }
 
         if old.refreshInterval != settings.refreshInterval {
             startTimer()
@@ -782,5 +809,36 @@ final class AppModel: ObservableObject {
     func quit() {
         settings.save()
         NSApp.terminate(nil)
+    }
+}
+
+// MARK: - MarketStreamDelegate
+
+extension AppModel: MarketStreamDelegate {
+    func marketStreamDidUpdatePrice(symbol: String, price: Double) {
+        Task { @MainActor in
+            guard let current = self.portfolio else { return }
+            var updated = false
+            var newPositions = current.positions
+            for i in 0..<newPositions.count {
+                if newPositions[i].symbol == symbol {
+                    if abs(newPositions[i].markPrice - price) > 1e-6 {
+                        newPositions[i] = newPositions[i].updating(markPrice: price)
+                        updated = true
+                    }
+                }
+            }
+            if updated {
+                let fresh = current.updating(positions: newPositions)
+                self.portfolio = fresh
+                self.recordHistory(fresh)
+            }
+        }
+    }
+
+    func marketStreamConnectionStateChanged(isConnected: Bool) {
+        Task { @MainActor in
+            self.isRealTimeStreamConnected = isConnected
+        }
     }
 }

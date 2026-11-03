@@ -620,9 +620,20 @@ struct ExpandedWidgetView: View {
             Circle()
                 .fill(Theme.dim.opacity(0.4))
                 .frame(width: 2.5, height: 2.5)
-            Text("每 \(Int(model.settings.refreshInterval)) 秒刷新")
-                .font(.system(size: 9.5))
-                .foregroundColor(Theme.dim)
+            if model.isRealTimeStreamConnected {
+                HStack(spacing: 3) {
+                    Image(systemName: "bolt.fill")
+                        .font(.system(size: 8))
+                        .foregroundColor(Theme.green)
+                    Text("实时推流")
+                        .font(.system(size: 9.5, weight: .medium))
+                        .foregroundColor(Theme.green)
+                }
+            } else {
+                Text("每 \(Int(model.settings.refreshInterval)) 秒刷新")
+                    .font(.system(size: 9.5))
+                    .foregroundColor(Theme.dim)
+            }
             Spacer()
             if let portfolio = model.portfolio {
                 Text("\(portfolio.latencyMS) ms")

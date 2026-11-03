@@ -114,8 +114,10 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         } else if let account = model.portfolio?.account {
             let positions = model.portfolio?.positions.count ?? 0
             let mode = model.settings.testnet ? "模拟盘" : "实盘"
-            button.toolTip = String(format: "%@合约 %@ · 权益 %.2f USDT · 浮盈 %+.2f USDT · %d 个持仓%@",
+            let streamTag = model.isRealTimeStreamConnected ? " · ⚡️实时推流" : ""
+            button.toolTip = String(format: "%@合约 %@ · 权益 %.2f USDT · 浮盈 %+.2f USDT · %d 个持仓%@%@",
                                     exName, mode, account.equity, account.unrealizedPnL, positions,
+                                    streamTag,
                                     model.status == .degraded ? " · 数据可能已过期" : "")
         } else {
             button.toolTip = "\(exName)仓位悬浮窗" + (model.lastError.map { " · " + $0 } ?? "")
@@ -125,7 +127,8 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
 
-        let header = NSMenuItem(title: "\(model.settings.exchange.displayName)合约 · \(model.settings.testnet ? "模拟盘" : "实盘")", action: nil, keyEquivalent: "")
+        let streamTag = model.isRealTimeStreamConnected ? " · ⚡️实时" : ""
+        let header = NSMenuItem(title: "\(model.settings.exchange.displayName)合约 · \(model.settings.testnet ? "模拟盘" : "实盘")\(streamTag)", action: nil, keyEquivalent: "")
         header.isEnabled = false
         menu.addItem(header)
 
