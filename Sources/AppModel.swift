@@ -34,7 +34,8 @@ final class AppModel: ObservableObject {
     }
 
     let store = CredentialStore.shared
-    private var api: BinanceAPI
+    private var binanceAPI: BinanceAPI
+    private var okxAPI: OKXAPI
     private var stored: StoredCredentials?
     private var currentPair: KeyPair?
     private var timer: Timer?
@@ -79,7 +80,8 @@ final class AppModel: ObservableObject {
         LoginItem.refreshIfEnabled()
         loaded.launchAtLogin = LoginItem.isEnabled
         self.settings = loaded
-        self.api = BinanceAPI(settings: loaded)
+        self.binanceAPI = BinanceAPI(settings: loaded)
+        self.okxAPI = OKXAPI(settings: loaded)
         self.currentPair = nil
     }
 
@@ -126,7 +128,7 @@ final class AppModel: ObservableObject {
         guard !started else { return }
         started = true
         currentHistoryTestnet = settings.testnet
-        history = historyStore.load(testnet: currentHistoryTestnet)
+        history = historyStore.load(exchange: settings.exchange, testnet: currentHistoryTestnet)
         anomalyHistory = anomalyHistoryStore.load()
         lastHistoryCompact = Date().timeIntervalSince1970
         lastHistorySave = 0
@@ -168,8 +170,7 @@ final class AppModel: ObservableObject {
 
         stored = loaded
         credentialSourcePath = loaded?.sourceFile ?? store.configURL.path
-        if stored?.live == nil {
-            // Keep testnet-only imports usable if the user explicitly chose testnet later.
+        if stored?.pair(for: settings.exchange, testnet: false) == nil {
             credentialVerified = false
         } else {
             credentialVerified = true
@@ -177,7 +178,8 @@ final class AppModel: ObservableObject {
         selectPair()
         guard currentPair != nil else {
             status = .failed
-            lastError = settings.testnet ? "配置中没有模拟盘密钥，请重新导入。" : "配置中没有实盘密钥，请重新导入。"
+            let exName = settings.exchange.displayName
+            lastError = settings.testnet ? "配置中没有\(exName)模拟盘密钥。" : "配置中没有\(exName)实盘密钥。"
             credentialsStatusText = "未配置"
             credentialsOK = false
             return
@@ -193,13 +195,14 @@ final class AppModel: ObservableObject {
             credentialsStatusText = "未配置"
             return
         }
-        currentPair = settings.testnet ? stored.testnet : stored.live
+        currentPair = stored.pair(for: settings.exchange, testnet: settings.testnet)
+        let exName = settings.exchange.displayName
         if let pair = currentPair {
             credentialsOK = true
-            credentialsStatusText = pair.maskedKey + " · " + (credentialVerified ? "已验证" : "未验证") + (settings.testnet ? " · 模拟盘" : "")
+            credentialsStatusText = "\(exName) · \(pair.maskedKey)" + (settings.testnet ? " · 模拟盘" : "")
         } else {
             credentialsOK = false
-            credentialsStatusText = settings.testnet ? "缺少模拟盘密钥" : "缺少实盘密钥"
+            credentialsStatusText = settings.testnet ? "缺少\(exName)模拟盘密钥" : "缺少\(exName)实盘密钥"
         }
     }
 
@@ -223,7 +226,13 @@ final class AppModel: ObservableObject {
         defer { isRefreshing = false }
 
         do {
-            let fresh = try await api.fetchPortfolio(pair: pair, testnet: targetTestnet)
+            let fresh: Portfolio
+            switch settings.exchange {
+            case .binance:
+                fresh = try await binanceAPI.fetchPortfolio(pair: pair, testnet: targetTestnet)
+            case .okx:
+                fresh = try await okxAPI.fetchPortfolio(pair: pair, testnet: targetTestnet)
+            }
             guard targetTestnet == settings.testnet else { return }
             portfolio = fresh
             lastUpdated = fresh.updatedAt
@@ -246,7 +255,11 @@ final class AppModel: ObservableObject {
             }
             refreshPositionSeriesIfNeeded()
         } catch {
-            lastError = BinanceAPIError.friendlyNetwork(error)
+            if settings.exchange == .okx {
+                lastError = OKXAPIError.friendlyNetwork(error)
+            } else {
+                lastError = BinanceAPIError.friendlyNetwork(error)
+            }
             status = portfolio == nil ? .failed : .degraded
             networkFailureStreak += 1
             let base = max(2, min(30, settings.refreshInterval))
@@ -302,8 +315,15 @@ final class AppModel: ObservableObject {
             await withTaskGroup(of: (String, [Double]?).self) { group in
                 for symbol in stale {
                     group.addTask {
-                        let api = BinanceAPI(settings: settings)
-                        let values = try? await api.markPriceKlines(symbol: symbol, interval: interval, limit: limit)
+                        let values: [Double]?
+                        switch settings.exchange {
+                        case .binance:
+                            let api = BinanceAPI(settings: settings)
+                            values = try? await api.markPriceKlines(symbol: symbol, interval: interval, limit: limit)
+                        case .okx:
+                            let api = OKXAPI(settings: settings)
+                            values = try? await api.markPriceKlines(symbol: symbol, interval: interval, limit: limit)
+                        }
                         return (symbol, values)
                     }
                 }
@@ -384,17 +404,42 @@ final class AppModel: ObservableObject {
             startTimer()
         }
         if old.proxyMode != settings.proxyMode || old.proxyHost != settings.proxyHost || old.proxyPort != settings.proxyPort {
-            api = BinanceAPI(settings: settings)
+            binanceAPI = BinanceAPI(settings: settings)
+            okxAPI = OKXAPI(settings: settings)
             testMessage = nil
             networkFailureStreak = 0
             nextRetryAt = nil
             autoRetryScheduled = false
             Task { await refresh(force: true) }
         }
+        if old.exchange != settings.exchange {
+            saveHistoryNow()
+            history = historyStore.load(exchange: settings.exchange, testnet: settings.testnet)
+            lastHistoryCompact = Date().timeIntervalSince1970
+            lastHistorySave = 0
+            portfolio = nil
+            lastError = nil
+            lastUpdated = nil
+            status = .connecting
+            networkFailureStreak = 0
+            nextRetryAt = nil
+            autoRetryScheduled = false
+            positionSeries.removeAll()
+            positionSeriesCache.removeAll()
+            positionSeriesCacheAt.removeAll()
+            selectPair()
+            if currentPair == nil {
+                status = .failed
+                let exName = settings.exchange.displayName
+                lastError = settings.testnet ? "配置中没有\(exName)模拟盘密钥。" : "配置中没有\(exName)实盘密钥。"
+            } else {
+                Task { await refresh(force: true) }
+            }
+        }
         if old.testnet != settings.testnet {
             saveHistoryNow()
             currentHistoryTestnet = settings.testnet
-            history = historyStore.load(testnet: currentHistoryTestnet)
+            history = historyStore.load(exchange: settings.exchange, testnet: currentHistoryTestnet)
             lastHistoryCompact = Date().timeIntervalSince1970
             lastHistorySave = 0
             portfolio = nil
@@ -410,7 +455,8 @@ final class AppModel: ObservableObject {
             selectPair()
             if currentPair == nil {
                 status = .failed
-                lastError = settings.testnet ? "配置中没有模拟盘密钥。" : "配置中没有实盘密钥。"
+                let exName = settings.exchange.displayName
+                lastError = settings.testnet ? "配置中没有\(exName)模拟盘密钥。" : "配置中没有\(exName)实盘密钥。"
             } else {
                 Task { await refresh(force: true) }
             }
@@ -455,13 +501,13 @@ final class AppModel: ObservableObject {
 
     func saveHistoryNow() {
         guard !history.isEmpty else { return }
-        _ = historyStore.save(history, testnet: currentHistoryTestnet)
+        _ = historyStore.save(history, exchange: settings.exchange, testnet: currentHistoryTestnet)
         lastHistorySave = Date().timeIntervalSince1970
     }
 
     func clearHistory() {
         history = []
-        historyStore.clear(testnet: currentHistoryTestnet)
+        historyStore.clear(exchange: settings.exchange, testnet: currentHistoryTestnet)
         lastHistorySave = Date().timeIntervalSince1970
         lastHistoryCompact = Date().timeIntervalSince1970
     }
@@ -568,7 +614,13 @@ final class AppModel: ObservableObject {
         }
         isTesting = true
         testMessage = nil
-        let result = await BinanceAPI.probe(pair: pair, testnet: settings.testnet, settings: settings)
+        let result: ProbeResult
+        switch settings.exchange {
+        case .binance:
+            result = await BinanceAPI.probe(pair: pair, testnet: settings.testnet, settings: settings)
+        case .okx:
+            result = await OKXAPI.probe(pair: pair, testnet: settings.testnet, settings: settings)
+        }
         if result.ok {
             testMessage = "连接成功：网络、签名与读取权限均正常。"
             await refresh(force: true)
@@ -576,6 +628,26 @@ final class AppModel: ObservableObject {
             testMessage = "连接失败：" + (result.message ?? "未知错误")
         }
         isTesting = false
+    }
+
+    @MainActor
+    func switchExchange(_ exchange: Exchange) {
+        guard settings.exchange != exchange else { return }
+        settings.exchange = exchange
+    }
+
+    @MainActor
+    func updateCredentials(pair: KeyPair, for exchange: Exchange, testnet: Bool) {
+        var curr = stored ?? store.load() ?? StoredCredentials()
+        curr.setPair(pair, for: exchange, testnet: testnet)
+        stored = curr
+        _ = try? store.save(curr)
+        selectPair()
+        Task { await refresh(force: true) }
+    }
+
+    func getStoredPair(for exchange: Exchange, testnet: Bool) -> KeyPair? {
+        stored?.pair(for: exchange, testnet: testnet)
     }
 
     func clearTestMessage() {

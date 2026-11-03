@@ -34,12 +34,13 @@ final class HistoryStore {
 
     var directory: URL { CredentialStore.shared.supportDirectory }
 
-    func fileURL(testnet: Bool) -> URL {
-        directory.appendingPathComponent(testnet ? "history-testnet.json" : "history-live.json")
+    func fileURL(exchange: Exchange = .binance, testnet: Bool) -> URL {
+        let prefix = exchange == .okx ? "history-okx" : "history"
+        return directory.appendingPathComponent(testnet ? "\(prefix)-testnet.json" : "\(prefix)-live.json")
     }
 
-    func load(testnet: Bool) -> [HistoryPoint] {
-        let url = fileURL(testnet: testnet)
+    func load(exchange: Exchange = .binance, testnet: Bool) -> [HistoryPoint] {
+        let url = fileURL(exchange: exchange, testnet: testnet)
         guard let data = try? Data(contentsOf: url),
               let file = try? JSONDecoder().decode(HistoryFile.self, from: data) else {
             return []
@@ -48,13 +49,13 @@ final class HistoryStore {
     }
 
     @discardableResult
-    func save(_ points: [HistoryPoint], testnet: Bool) -> Bool {
+    func save(_ points: [HistoryPoint], exchange: Exchange = .binance, testnet: Bool) -> Bool {
         do {
             try fm.createDirectory(at: directory, withIntermediateDirectories: true,
                                    attributes: [.posixPermissions: 0o700])
             let encoder = JSONEncoder()
             let data = try encoder.encode(HistoryFile(version: 1, points: points))
-            let url = fileURL(testnet: testnet)
+            let url = fileURL(exchange: exchange, testnet: testnet)
             try data.write(to: url, options: .atomic)
             try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
             return true
@@ -63,8 +64,8 @@ final class HistoryStore {
         }
     }
 
-    func clear(testnet: Bool) {
-        try? fm.removeItem(at: fileURL(testnet: testnet))
+    func clear(exchange: Exchange = .binance, testnet: Bool) {
+        try? fm.removeItem(at: fileURL(exchange: exchange, testnet: testnet))
     }
 
     // MARK: - Compaction

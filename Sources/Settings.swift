@@ -9,6 +9,7 @@ enum ProxyMode: String, Codable, CaseIterable, Identifiable, Sendable {
 }
 
 struct AppSettings: Codable, Equatable, Sendable {
+    var exchange: Exchange = .binance
     var refreshInterval: Double = 3
     var opacity: Double = 0.72
     var alwaysOnTop: Bool = true
