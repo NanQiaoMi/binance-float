@@ -288,7 +288,7 @@ final class FloatingPanelController {
         isApplyingFrame = false
     }
 
-    private func syncLayout(animated: Bool = false) {
+    func syncLayout(animated: Bool = false) {
         guard hasPositioned else { return }
         let target = desiredSize
         var frame = panel.frame
