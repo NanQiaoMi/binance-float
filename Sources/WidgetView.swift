@@ -102,10 +102,21 @@ struct WidgetView: View {
 
 // MARK: - Expanded
 
+enum ListTab: String, CaseIterable, Identifiable {
+    case positions
+    case watchlist
+
+    var id: String { rawValue }
+}
+
 struct ExpandedWidgetView: View {
     @ObservedObject var model: AppModel
     let actions: WidgetActions
     @State private var hoveredPositionID: String?
+    @State private var selectedListTab: ListTab = .positions
+    @State private var showAddWatchlistInput: Bool = false
+    @State private var newWatchlistSymbolText: String = ""
+    @State private var hoveredWatchlistSymbol: String? = nil
     @AppStorage("PositionSortV1") private var positionSortRaw = PositionSort.exchange.rawValue
 
     private var positionSort: PositionSort {
@@ -401,55 +412,260 @@ struct ExpandedWidgetView: View {
     private var positionsSection: some View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
-                Menu {
-                    ForEach(PositionSort.allCases) { sort in
-                        Button {
-                            positionSortRaw = sort.rawValue
-                        } label: {
-                            if sort == positionSort {
-                                Label(sort.label, systemImage: "checkmark")
-                            } else {
-                                Text(sort.label)
+                // Tab switcher
+                HStack(spacing: 2) {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.15)) {
+                            selectedListTab = .positions
+                        }
+                    } label: {
+                        HStack(spacing: 3) {
+                            Text("持仓")
+                                .font(.system(size: 10, weight: selectedListTab == .positions ? .bold : .medium))
+                            Text("\(positions.count)")
+                                .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
+                                .padding(.horizontal, 3.5)
+                                .padding(.vertical, 0.5)
+                                .background(Capsule().fill(selectedListTab == .positions ? Theme.selectedFill : Theme.controlFill))
+                        }
+                        .foregroundColor(selectedListTab == .positions ? Theme.text : Theme.sub)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2.5)
+                        .background(Capsule().fill(selectedListTab == .positions ? Theme.controlFill : Color.clear))
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.15)) {
+                            selectedListTab = .watchlist
+                        }
+                    } label: {
+                        HStack(spacing: 3) {
+                            Text("自选")
+                                .font(.system(size: 10, weight: selectedListTab == .watchlist ? .bold : .medium))
+                            Text("\(model.settings.watchlistSymbols.count)")
+                                .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
+                                .padding(.horizontal, 3.5)
+                                .padding(.vertical, 0.5)
+                                .background(Capsule().fill(selectedListTab == .watchlist ? Theme.selectedFill : Theme.controlFill))
+                        }
+                        .foregroundColor(selectedListTab == .watchlist ? Theme.text : Theme.sub)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2.5)
+                        .background(Capsule().fill(selectedListTab == .watchlist ? Theme.controlFill : Color.clear))
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(2)
+                .background(Capsule().fill(Theme.controlFill.opacity(0.6)))
+
+                Spacer()
+
+                if selectedListTab == .positions {
+                    Menu {
+                        ForEach(PositionSort.allCases) { sort in
+                            Button {
+                                positionSortRaw = sort.rawValue
+                            } label: {
+                                if sort == positionSort {
+                                    Label(sort.label, systemImage: "checkmark")
+                                } else {
+                                    Text(sort.label)
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 3) {
+                            Text(positionSort.label)
+                                .font(.system(size: 9.5))
+                                .foregroundColor(Theme.sub)
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 6, weight: .bold))
+                                .foregroundColor(Theme.dim)
+                        }
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help("选择持仓排序方式")
+
+                    if let portfolio = model.portfolio, !positions.isEmpty {
+                        Text(model.settings.privacyMode ? "名义 ••••" : "名义 \(Fmt.compactMoney(portfolio.totalPositionNotional))")
+                            .font(.system(size: 9.5).monospacedDigit())
+                            .foregroundColor(Theme.dim)
+                    }
+                } else {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.15)) {
+                            showAddWatchlistInput.toggle()
+                        }
+                    } label: {
+                        HStack(spacing: 2) {
+                            Image(systemName: showAddWatchlistInput ? "xmark" : "plus")
+                                .font(.system(size: 8.5, weight: .bold))
+                            Text(showAddWatchlistInput ? "取消" : "添加")
+                                .font(.system(size: 9.5, weight: .medium))
+                        }
+                        .foregroundColor(Theme.blue)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Theme.blue.opacity(0.12)))
+                    }
+                    .buttonStyle(.plain)
+                    .help("添加或搜索交易对进入自选关注")
+                }
+            }
+            .frame(height: 20)
+            .padding(.bottom, 4)
+
+            if selectedListTab == .positions {
+                listBody
+            } else {
+                watchlistBody
+            }
+        }
+    }
+
+    private var watchlistBody: some View {
+        VStack(spacing: 0) {
+            if showAddWatchlistInput {
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 10))
+                        .foregroundColor(Theme.dim)
+                    TextField("输入交易对 (如 DOGEUSDT / SOLUSDT)", text: $newWatchlistSymbolText)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .onSubmit {
+                            addWatchlistSymbol()
+                        }
+                    Button("添加") {
+                        addWatchlistSymbol()
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundColor(Theme.blue)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2.5)
+                    .background(Capsule().fill(Theme.blue.opacity(0.18)))
+                    .disabled(newWatchlistSymbolText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(RoundedRectangle(cornerRadius: 6).fill(Theme.controlFill))
+                .padding(.bottom, 6)
+            }
+
+            if model.settings.watchlistSymbols.isEmpty {
+                VStack(spacing: 6) {
+                    Image(systemName: "star")
+                        .font(.system(size: 18))
+                        .foregroundColor(Theme.dim)
+                    Text("暂无自选币种")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(Theme.sub)
+                    Text("点击右上角「+ 添加」即可快速加入心仪盯盘交易对")
+                        .font(.system(size: 9.5))
+                        .foregroundColor(Theme.dim)
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 100)
+            } else {
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(spacing: 0) {
+                        ForEach(Array(model.settings.watchlistSymbols.enumerated()), id: \.element) { idx, sym in
+                            watchlistRow(for: sym)
+                            if idx < model.settings.watchlistSymbols.count - 1 {
+                                Rectangle().fill(Theme.separator).frame(height: 0.5)
                             }
                         }
                     }
-                } label: {
-                    HStack(spacing: 3) {
-                        Text("持仓")
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundColor(Theme.sub)
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 6, weight: .bold))
-                            .foregroundColor(Theme.dim)
-                    }
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .help("选择持仓排序方式")
-                Text("\(positions.count)")
-                    .font(.system(size: 9, weight: .semibold).monospacedDigit())
-                    .foregroundColor(Theme.sub)
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 1)
-                    .background(Capsule().fill(Theme.controlFill))
-                if positions.count > WidgetMetrics.maxRows {
-                    Text("还有 \(positions.count - WidgetMetrics.maxRows) 个")
-                        .font(.system(size: 8.5))
-                        .foregroundColor(Theme.dim)
-                }
-                Spacer()
-                if let portfolio = model.portfolio, !positions.isEmpty {
-                    Text(model.settings.privacyMode ? "名义 ••••" : "名义 \(Fmt.compactMoney(portfolio.totalPositionNotional))")
-                        .font(.system(size: 9.5).monospacedDigit())
-                        .foregroundColor(Theme.dim)
                 }
             }
-            .frame(height: 16)
-            .padding(.bottom, 4)
-            .help("浮盈单位为 USDT；ROE 按开仓名义 ÷ 杠杆估算，组合保证金账户可能与平台不同；强平价与标记价来自币安。")
+        }
+    }
 
-            listBody
+    private func addWatchlistSymbol() {
+        let clean = newWatchlistSymbolText.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard !clean.isEmpty else { return }
+        model.addToWatchlist(clean)
+        newWatchlistSymbolText = ""
+        showAddWatchlistInput = false
+    }
+
+    private func watchlistRow(for sym: String) -> some View {
+        let isHovered = hoveredWatchlistSymbol == sym
+        let pos = model.portfolio?.positions.first { $0.symbol == sym }
+
+        return HStack(spacing: 8) {
+            Image(systemName: "star.fill")
+                .font(.system(size: 10))
+                .foregroundColor(Theme.amber)
+
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 4) {
+                    Text(sym)
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .foregroundColor(Theme.text)
+                    if pos != nil {
+                        Text("持仓中")
+                            .font(.system(size: 8, weight: .semibold))
+                            .foregroundColor(Theme.green)
+                            .padding(.horizontal, 3.5)
+                            .padding(.vertical, 1)
+                            .background(Capsule().fill(Theme.green.opacity(0.14)))
+                    }
+                }
+                Text("永续合约")
+                    .font(.system(size: 8.5))
+                    .foregroundColor(Theme.dim)
+            }
+
+            Spacer()
+
+            if let p = pos {
+                VStack(alignment: .trailing, spacing: 2) {
+                    AnimatedPriceText(value: p.markPrice)
+                        .font(.system(size: 11, weight: .semibold, design: .monospaced).monospacedDigit())
+                        .foregroundColor(Theme.text)
+                    Text(p.roe >= 0 ? "ROE +\(String(format: "%.1f%%", p.roe))" : "ROE \(String(format: "%.1f%%", p.roe))")
+                        .font(.system(size: 8.5, weight: .medium, design: .monospaced))
+                        .foregroundColor(p.pnlColor)
+                }
+            } else {
+                Text("进入看板 ➔")
+                    .font(.system(size: 9.5, weight: .medium))
+                    .foregroundColor(isHovered ? Theme.blue : Theme.dim)
+            }
+
+            if isHovered {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        model.removeFromWatchlist(sym)
+                    }
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundColor(Theme.sub)
+                        .frame(width: 16, height: 16)
+                        .background(Circle().fill(Theme.controlFill))
+                }
+                .buttonStyle(.plain)
+                .help("移出自选")
+            }
+        }
+        .padding(.horizontal, 10)
+        .frame(height: WidgetMetrics.rowHeight)
+        .background(isHovered ? Theme.hover : Color.clear)
+        .contentShape(Rectangle())
+        .onHover { inside in
+            if inside { hoveredWatchlistSymbol = sym }
+            else if hoveredWatchlistSymbol == sym { hoveredWatchlistSymbol = nil }
+        }
+        .onTapGesture {
+            withAnimation(.easeInOut(duration: 0.20)) {
+                model.selectedSymbol = sym
+            }
         }
     }
 
@@ -1155,6 +1371,7 @@ struct IconButton: View {
     let symbol: String
     let help: String
     var active: Bool = false
+    var activeColor: Color = Theme.green
     var spinning: Bool = false
     let action: () -> Void
     @State private var hovered = false
@@ -1163,7 +1380,7 @@ struct IconButton: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 11, weight: .medium))
-                .foregroundColor(active ? Theme.green : (hovered ? Theme.text : Theme.sub))
+                .foregroundColor(active ? activeColor : (hovered ? Theme.text : Theme.sub))
                 .rotationEffect(.degrees(spinning ? 360 : 0))
                 .animation(spinning ? .linear(duration: 0.85).repeatForever(autoreverses: false) : .default, value: spinning)
                 .frame(width: 24, height: 24)

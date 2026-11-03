@@ -145,6 +145,17 @@ struct SymbolDetailView: View {
 
             Spacer()
 
+            IconButton(
+                symbol: model.isWatched(symbol) ? "star.fill" : "star",
+                help: model.isWatched(symbol) ? "从自选关注中移除" : "添加至自选关注",
+                active: model.isWatched(symbol),
+                activeColor: Theme.amber
+            ) {
+                withAnimation(.easeInOut(duration: 0.15)) {
+                    model.toggleWatchlist(symbol)
+                }
+            }
+
             if let position {
                 IconButton(symbol: "arrow.up.forward.app", help: "在浏览器中打开交易终端") {
                     openTradeURL(for: position)
@@ -171,7 +182,7 @@ struct SymbolDetailView: View {
     }
 
     private var symbolPagerView: some View {
-        let symbols = model.activePositionSymbols
+        let symbols = model.availableSymbols
         let count = symbols.count
         let currentIndex = symbols.firstIndex(of: symbol) ?? 0
 

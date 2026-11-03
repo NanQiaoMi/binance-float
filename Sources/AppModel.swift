@@ -987,8 +987,62 @@ final class AppModel: ObservableObject {
         return list
     }
 
+    var availableSymbols: [String] {
+        var set = Set<String>()
+        var list: [String] = []
+        for s in activePositionSymbols {
+            if !set.contains(s) {
+                set.insert(s)
+                list.append(s)
+            }
+        }
+        for s in settings.watchlistSymbols {
+            if !set.contains(s) {
+                set.insert(s)
+                list.append(s)
+            }
+        }
+        return list
+    }
+
+    var allTrackedSymbols: Set<String> {
+        var set = Set(activePositionSymbols)
+        for s in settings.watchlistSymbols {
+            set.insert(s)
+        }
+        return set
+    }
+
+    func isWatched(_ symbol: String) -> Bool {
+        settings.watchlistSymbols.contains(symbol)
+    }
+
+    func toggleWatchlist(_ symbol: String) {
+        if isWatched(symbol) {
+            settings.watchlistSymbols.removeAll { $0 == symbol }
+        } else {
+            settings.watchlistSymbols.append(symbol)
+        }
+        settings.save()
+        marketStream?.updateSubscribedSymbols(allTrackedSymbols)
+    }
+
+    func addToWatchlist(_ symbol: String) {
+        let clean = symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard !clean.isEmpty, !isWatched(clean) else { return }
+        settings.watchlistSymbols.append(clean)
+        settings.save()
+        marketStream?.updateSubscribedSymbols(allTrackedSymbols)
+    }
+
+    func removeFromWatchlist(_ symbol: String) {
+        settings.watchlistSymbols.removeAll { $0 == symbol }
+        settings.save()
+        marketStream?.updateSubscribedSymbols(allTrackedSymbols)
+    }
+
     func switchToAdjacentSymbol(offset: Int) {
-        let symbols = activePositionSymbols
+        let symbols = availableSymbols
         guard !symbols.isEmpty else { return }
         guard let current = selectedSymbol, let idx = symbols.firstIndex(of: current) else {
             selectedSymbol = symbols.first
