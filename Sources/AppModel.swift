@@ -970,6 +970,32 @@ final class AppModel: ObservableObject {
             }
         }
     }
+
+    var activePositionSymbols: [String] {
+        var set = Set<String>()
+        var list: [String] = []
+        if let positions = portfolio?.positions {
+            for p in positions {
+                if !set.contains(p.symbol) {
+                    set.insert(p.symbol)
+                    list.append(p.symbol)
+                }
+            }
+        }
+        return list
+    }
+
+    func switchToAdjacentSymbol(offset: Int) {
+        let symbols = activePositionSymbols
+        guard !symbols.isEmpty else { return }
+        guard let current = selectedSymbol, let idx = symbols.firstIndex(of: current) else {
+            selectedSymbol = symbols.first
+            return
+        }
+        let count = symbols.count
+        let nextIdx = (idx + offset % count + count) % count
+        selectedSymbol = symbols[nextIdx]
+    }
 }
 
 // MARK: - MarketStreamDelegate

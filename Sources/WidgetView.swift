@@ -44,6 +44,7 @@ struct WidgetView: View {
                         model.selectedSymbol = nil
                     }
                 })
+                .id(symbol)
                 .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity),
                                         removal: .move(edge: .trailing).combined(with: .opacity)))
             } else if model.settings.compact {

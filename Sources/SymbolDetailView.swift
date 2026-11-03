@@ -74,6 +74,35 @@ struct SymbolDetailView: View {
                     }
                 }
                 .keyboardShortcut("c", modifiers: [])
+
+                // Navigation Paging Shortcuts
+                Button("") {
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        model.switchToAdjacentSymbol(offset: -1)
+                    }
+                }
+                .keyboardShortcut(.leftArrow, modifiers: [])
+
+                Button("") {
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        model.switchToAdjacentSymbol(offset: 1)
+                    }
+                }
+                .keyboardShortcut(.rightArrow, modifiers: [])
+
+                Button("") {
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        model.switchToAdjacentSymbol(offset: -1)
+                    }
+                }
+                .keyboardShortcut("[", modifiers: [])
+
+                Button("") {
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        model.switchToAdjacentSymbol(offset: 1)
+                    }
+                }
+                .keyboardShortcut("]", modifiers: [])
             }
             .opacity(0)
             .frame(width: 0, height: 0)
@@ -89,12 +118,12 @@ struct SymbolDetailView: View {
     // MARK: - Header
 
     private var header: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             Button(action: onBack) {
                 HStack(spacing: 3) {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 11, weight: .bold))
-                    Text("持仓列表")
+                    Text("列表")
                         .font(.system(size: 11, weight: .medium))
                 }
                 .foregroundColor(Theme.sub)
@@ -105,6 +134,10 @@ struct SymbolDetailView: View {
             }
             .buttonStyle(.plain)
             .help("返回持仓概览（或按 ESC）")
+
+            Spacer()
+
+            symbolPagerView
 
             Spacer()
 
@@ -131,6 +164,58 @@ struct SymbolDetailView: View {
         .padding(.horizontal, 16)
         .padding(.top, 14)
         .frame(height: 38)
+    }
+
+    private var symbolPagerView: some View {
+        let symbols = model.activePositionSymbols
+        let count = symbols.count
+        let currentIndex = symbols.firstIndex(of: symbol) ?? 0
+
+        return HStack(spacing: 3) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.15)) {
+                    model.switchToAdjacentSymbol(offset: -1)
+                }
+            } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundColor(count > 1 ? Theme.text : Theme.sub.opacity(0.3))
+                    .frame(width: 18, height: 18)
+                    .background(Circle().fill(Theme.controlFill.opacity(count > 1 ? 0.9 : 0.4)))
+            }
+            .buttonStyle(.plain)
+            .disabled(count <= 1)
+            .help("上一个持仓 (按 ← 或 [ )")
+
+            HStack(spacing: 3) {
+                Text("\(currentIndex + 1)/\(max(1, count))")
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .foregroundColor(Theme.sub)
+                
+                Text(symbol)
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .foregroundColor(Theme.text)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2.5)
+            .background(Capsule().fill(Theme.controlFill.opacity(0.85)))
+
+            Button {
+                withAnimation(.easeInOut(duration: 0.15)) {
+                    model.switchToAdjacentSymbol(offset: 1)
+                }
+            } label: {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundColor(count > 1 ? Theme.text : Theme.sub.opacity(0.3))
+                    .frame(width: 18, height: 18)
+                    .background(Circle().fill(Theme.controlFill.opacity(count > 1 ? 0.9 : 0.4)))
+            }
+            .buttonStyle(.plain)
+            .disabled(count <= 1)
+            .help("下一个持仓 (按 → 或 ] )")
+        }
     }
 
     // MARK: - Ticker Ribbon (交易所级实时行情带)
