@@ -65,14 +65,25 @@ struct WidgetView: View {
         }
         .preferredColorScheme(.light)
         .contextMenu {
-            Button("立即刷新") { Task { await model.refresh(force: true) } }
-            Button(model.settings.privacyMode ? "显示金额" : "隐藏金额") { model.togglePrivacy() }
-            Button(model.settings.compact ? "展开悬浮窗" : "收起为小窗") { model.toggleCompact() }
-            Divider()
-            Button("设置…") { actions.openSettings() }
-            Button("隐藏悬浮窗") { actions.hide() }
-            Divider()
-            Button("退出") { model.quit() }
+            Group {
+                Button("立即刷新") { Task { await model.refresh(force: true) } }
+                Button(model.settings.privacyMode ? "显示金额" : "隐藏金额") { model.togglePrivacy() }
+                Button(model.settings.compact ? "展开悬浮窗" : "收起为小窗") { model.toggleCompact() }
+                Divider()
+                Button(model.settings.exchange == .binance ? "切换至 OKX 合约" : "切换至 币安合约") {
+                    model.switchExchange(model.settings.exchange == .binance ? .okx : .binance)
+                }
+                Button(model.settings.testnet ? "切换至 实盘" : "切换至 模拟盘") {
+                    model.settings.testnet.toggle()
+                }
+            }
+            Group {
+                Divider()
+                Button("设置…") { actions.openSettings() }
+                Button("隐藏悬浮窗") { actions.hide() }
+                Divider()
+                Button("退出") { model.quit() }
+            }
         }
     }
 }
@@ -184,9 +195,24 @@ struct ExpandedWidgetView: View {
     private var header: some View {
         HStack(spacing: 4) {
             StatusIndicator(status: model.status)
-            Text("币安合约")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(Theme.text)
+            Menu {
+                Button("币安合约") { model.switchExchange(.binance) }
+                Button("OKX 合约") { model.switchExchange(.okx) }
+            } label: {
+                HStack(spacing: 2) {
+                    Text(model.settings.exchange.displayName + "合约")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(Theme.text)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 6.5, weight: .bold))
+                        .foregroundColor(Theme.dim)
+                }
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("点击切换交易所（币安 / OKX）")
+
             Text(model.settings.testnet ? "模拟" : "实盘")
                 .font(.system(size: 8.5, weight: .bold))
                 .foregroundColor(model.settings.testnet ? Theme.amber : Theme.green)
@@ -902,7 +928,13 @@ struct PositionRow: View, Equatable {
         .onHover { onHover($0) }
         .onTapGesture {
             guard !isTestnet else { return }
-            if let url = URL(string: "https://www.binance.com/zh-CN/futures/\(position.symbol)") {
+            let urlString: String
+            if position.symbol.contains("-") {
+                urlString = "https://www.okx.com/zh-hans/trade-swap/\(position.symbol.lowercased())"
+            } else {
+                urlString = "https://www.binance.com/zh-CN/futures/\(position.symbol)"
+            }
+            if let url = URL(string: urlString) {
                 NSWorkspace.shared.open(url)
             }
         }

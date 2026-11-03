@@ -145,7 +145,18 @@ struct SettingsView: View {
     private var dataCard: some View {
         SettingsCard(title: "数据") {
             VStack(alignment: .leading, spacing: 10) {
-                SettingRow(title: "交易账户", subtitle: "模拟盘使用币安 Futures Testnet 密钥") {
+                SettingRow(title: "交易平台", subtitle: "选择监控币安或 OKX 账户") {
+                    Picker("", selection: $model.settings.exchange) {
+                        ForEach(Exchange.allCases) { ex in
+                            Text(ex.displayName).tag(ex)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(width: 140)
+                }
+                Divider().overlay(Color.white.opacity(0.06))
+                SettingRow(title: "交易账户", subtitle: "实盘与模拟盘独立保存凭据与曲线") {
                     Picker("", selection: $model.settings.testnet) {
                         Text("实盘").tag(false)
                         Text("模拟盘").tag(true)

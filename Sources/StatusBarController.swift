@@ -124,9 +124,14 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
 
-        let header = NSMenuItem(title: "币安合约 · \(model.settings.testnet ? "模拟盘" : "实盘")", action: nil, keyEquivalent: "")
+        let header = NSMenuItem(title: "\(model.settings.exchange.displayName)合约 · \(model.settings.testnet ? "模拟盘" : "实盘")", action: nil, keyEquivalent: "")
         header.isEnabled = false
         menu.addItem(header)
+
+        let switchEx = NSMenuItem(title: "切换平台（当前：\(model.settings.exchange.displayName)）",
+                                  action: #selector(toggleExchangeAction), keyEquivalent: "")
+        switchEx.target = self
+        menu.addItem(switchEx)
 
         if model.settings.privacyMode {
             let hidden = NSMenuItem(title: "隐私模式 · 金额已隐藏", action: nil, keyEquivalent: "")
@@ -194,6 +199,12 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         let quit = NSMenuItem(title: "退出币安悬浮窗", action: #selector(quitApp), keyEquivalent: "q")
         quit.target = self
         menu.addItem(quit)
+    }
+
+    @objc private func toggleExchangeAction() {
+        Task { @MainActor in
+            self.model.switchExchange(self.model.settings.exchange == .binance ? .okx : .binance)
+        }
     }
 
     @objc private func toggleVisibility() {

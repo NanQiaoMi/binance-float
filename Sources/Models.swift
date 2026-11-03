@@ -23,6 +23,11 @@ struct Position: Identifiable, Equatable {
 
     var displaySymbol: String {
         var s = symbol
+        if s.contains("-") {
+            // OKX 格式如 BTC-USDT-SWAP
+            let parts = s.components(separatedBy: "-")
+            if let first = parts.first, !first.isEmpty { return first }
+        }
         if let r = s.range(of: "_") { s = String(s[..<r.lowerBound]) }
         let quotes = ["USDT", "USDC", "FDUSD", "BUSD", "TUSD", "USD1", "DAI"]
         for q in quotes where s.hasSuffix(q) && s.count > q.count {
@@ -97,6 +102,19 @@ struct Portfolio {
     var totalPositionNotional: Double { positions.reduce(0) { $0 + $1.notional } }
 }
 
+enum Exchange: String, Codable, CaseIterable, Identifiable, Sendable {
+    case binance = "binance"
+    case okx = "okx"
+
+    var id: String { rawValue }
+    var displayName: String {
+        switch self {
+        case .binance: return "币安"
+        case .okx: return "OKX"
+        }
+    }
+}
+
 enum LoadStatus: Equatable {
     case idle
     case connecting
@@ -110,7 +128,8 @@ enum LoadStatus: Equatable {
 struct KeyPair: Codable, Equatable {
     var key: String
     var secret: String
-    var source: String?
+    var passphrase: String? = nil
+    var source: String? = nil
 
     var maskedKey: String {
         guard key.count > 10 else { return "••••" }
@@ -121,6 +140,24 @@ struct KeyPair: Codable, Equatable {
 struct StoredCredentials: Codable {
     var live: KeyPair?
     var testnet: KeyPair?
+    var okxLive: KeyPair?
+    var okxTestnet: KeyPair?
     var importedAt: Date?
     var sourceFile: String?
+
+    func pair(for exchange: Exchange, testnet: Bool) -> KeyPair? {
+        switch exchange {
+        case .binance: return testnet ? self.testnet : live
+        case .okx: return testnet ? okxTestnet : okxLive
+        }
+    }
+
+    mutating func setPair(_ pair: KeyPair?, for exchange: Exchange, testnet: Bool) {
+        switch exchange {
+        case .binance:
+            if testnet { self.testnet = pair } else { self.live = pair }
+        case .okx:
+            if testnet { self.okxTestnet = pair } else { self.okxLive = pair }
+        }
+    }
 }
