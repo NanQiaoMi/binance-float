@@ -29,7 +29,8 @@ struct SymbolDetailView: View {
         VStack(spacing: 0) {
             header
             ScrollView(.vertical, showsIndicators: false) {
-                VStack(spacing: 12) {
+                VStack(spacing: 10) {
+                    tickerRibbon
                     heroSection
                     chartCard
                     metricsGrid
@@ -37,13 +38,14 @@ struct SymbolDetailView: View {
                     actionFooter
                 }
                 .padding(.horizontal, 16)
-                .padding(.top, 10)
+                .padding(.top, 8)
                 .padding(.bottom, 16)
             }
         }
         .frame(width: WidgetMetrics.expandedWidth)
         .onAppear {
             model.refreshPositionSeriesIfNeeded(force: false)
+            model.fetchSelectedTicker(symbol: symbol)
         }
     }
 
@@ -94,92 +96,237 @@ struct SymbolDetailView: View {
         .frame(height: 38)
     }
 
-    // MARK: - Hero Section
+    // MARK: - Ticker Ribbon (交易所级实时行情带)
+
+    private var tickerRibbon: some View {
+        let ticker = model.selectedTicker
+        let currentMark = position?.markPrice ?? ticker?.markPrice ?? 0
+        let lastPrice = (ticker?.lastPrice ?? 0) > 0 ? (ticker?.lastPrice ?? currentMark) : currentMark
+        let changePct = ticker?.priceChangePercent24h ?? 0
+        let changeAmt = ticker?.priceChange24h ?? 0
+        let indexPrice = ticker?.indexPrice ?? (currentMark > 0 ? currentMark : 0)
+        let basis = ticker?.basis ?? (indexPrice > 0 && lastPrice > 0 ? lastPrice - indexPrice : 0)
+        let basisRate = ticker?.basisRate ?? (indexPrice > 0 && lastPrice > 0 ? (lastPrice - indexPrice) / indexPrice * 100 : 0)
+
+        return VStack(spacing: 8) {
+            // Upper: Price & 24h Stats
+            HStack(alignment: .top, spacing: 10) {
+                // Left: Last Price & 24h Change
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        AnimatedPriceText(value: lastPrice, enableTickFlash: true)
+                            .font(.system(size: 21, weight: .bold, design: .rounded).monospacedDigit())
+                            .foregroundColor(Theme.text)
+
+                        if changePct != 0 {
+                            HStack(spacing: 2) {
+                                Image(systemName: changePct >= 0 ? "arrowtriangle.up.fill" : "arrowtriangle.down.fill")
+                                    .font(.system(size: 6.5))
+                                Text(String(format: "%+.2f%%", changePct))
+                                    .font(.system(size: 10.5, weight: .bold, design: .rounded).monospacedDigit())
+                            }
+                            .foregroundColor(changePct >= 0 ? Theme.green : Theme.red)
+                            .padding(.horizontal, 4.5)
+                            .padding(.vertical, 1.5)
+                            .background(
+                                Capsule().fill((changePct >= 0 ? Theme.green : Theme.red).opacity(0.14))
+                            )
+                        }
+                    }
+
+                    if changeAmt != 0 {
+                        let sign = changeAmt >= 0 ? "+" : "-"
+                        Text("24h 涨跌: \(sign)\(Fmt.price(abs(changeAmt)))")
+                            .font(.system(size: 8.5, design: .monospaced).monospacedDigit())
+                            .foregroundColor(changeAmt >= 0 ? Theme.green.opacity(0.85) : Theme.red.opacity(0.85))
+                    }
+                }
+
+                Spacer(minLength: 4)
+
+                // Right: 24h High, Low & Turnover
+                VStack(alignment: .trailing, spacing: 2) {
+                    if let ticker, ticker.high24h > 0 {
+                        HStack(spacing: 4) {
+                            Text("24h高")
+                                .font(.system(size: 8.5))
+                                .foregroundColor(Theme.dim)
+                            Text(Fmt.price(ticker.high24h))
+                                .font(.system(size: 9, weight: .medium, design: .rounded).monospacedDigit())
+                                .foregroundColor(Theme.sub)
+                        }
+                        HStack(spacing: 4) {
+                            Text("24h低")
+                                .font(.system(size: 8.5))
+                                .foregroundColor(Theme.dim)
+                            Text(Fmt.price(ticker.low24h))
+                                .font(.system(size: 9, weight: .medium, design: .rounded).monospacedDigit())
+                                .foregroundColor(Theme.sub)
+                        }
+                        if ticker.quoteVolume24h > 0 {
+                            HStack(spacing: 4) {
+                                Text("24h额")
+                                    .font(.system(size: 8.5))
+                                    .foregroundColor(Theme.dim)
+                                Text("\(Fmt.compactTurnover(ticker.quoteVolume24h)) U")
+                                    .font(.system(size: 9, weight: .medium, design: .rounded).monospacedDigit())
+                                    .foregroundColor(Theme.sub)
+                            }
+                        }
+                    } else if model.isTickerLoading {
+                        ProgressView()
+                            .controlSize(.small)
+                            .scaleEffect(0.65)
+                    } else {
+                        Text("24h 行情获取中…")
+                            .font(.system(size: 9))
+                            .foregroundColor(Theme.dim)
+                    }
+                }
+            }
+
+            Divider()
+                .background(Theme.cardBorder)
+
+            // Lower: Three-Price System (Mark, Index, Basis) & Funding Rate
+            HStack(spacing: 8) {
+                // Three-Price Items
+                HStack(spacing: 7) {
+                    HStack(spacing: 3) {
+                        Text("标记")
+                            .font(.system(size: 8.5))
+                            .foregroundColor(Theme.dim)
+                        Text(Fmt.price(currentMark))
+                            .font(.system(size: 9, weight: .semibold, design: .monospaced).monospacedDigit())
+                            .foregroundColor(Theme.sub)
+                    }
+
+                    if indexPrice > 0 {
+                        HStack(spacing: 3) {
+                            Text("指数")
+                                .font(.system(size: 8.5))
+                                .foregroundColor(Theme.dim)
+                            Text(Fmt.price(indexPrice))
+                                .font(.system(size: 9, weight: .medium, design: .monospaced).monospacedDigit())
+                                .foregroundColor(Theme.dim)
+                        }
+
+                        HStack(spacing: 2) {
+                            Text("基差")
+                                .font(.system(size: 8.5))
+                                .foregroundColor(Theme.dim)
+                            let basisSign = basis >= 0 ? "+" : "-"
+                            Text("\(basisSign)\(Fmt.price(abs(basis)))")
+                                .font(.system(size: 8.5, design: .monospaced).monospacedDigit())
+                                .foregroundColor(abs(basisRate) > 0.3 ? Theme.amber : Theme.dim)
+                        }
+                    }
+                }
+
+                Spacer(minLength: 4)
+
+                // Funding Rate & Countdown
+                HStack(spacing: 5) {
+                    if let rate = ticker?.fundingRate {
+                        Text(Fmt.fundingRate(rate))
+                            .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                            .foregroundColor(rate >= 0 ? Theme.amber : Theme.green)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1.5)
+                            .background(
+                                Capsule().fill((rate >= 0 ? Theme.amber : Theme.green).opacity(0.12))
+                            )
+                    }
+
+                    FundingCountdownText(targetTime: ticker?.nextFundingTime)
+                }
+            }
+        }
+        .padding(11)
+        .background(
+            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                .fill(Theme.cardFill)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                .strokeBorder(Theme.cardBorder, lineWidth: 0.8)
+        )
+    }
+
+    // MARK: - Hero Section (持仓盈亏状态)
 
     private var heroSection: some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(displaySymbol)
-                        .font(.system(size: 21, weight: .bold, design: .rounded))
+                        .font(.system(size: 16.5, weight: .bold, design: .rounded))
                         .foregroundColor(Theme.text)
 
                     if let pos = position {
                         Text(pos.side == .long ? "多" : "空")
-                            .font(.system(size: 9.5, weight: .bold))
+                            .font(.system(size: 9, weight: .bold))
                             .foregroundColor(pos.side == .long ? Theme.green : Theme.red)
-                            .padding(.horizontal, 5)
+                            .padding(.horizontal, 4.5)
                             .padding(.vertical, 1.5)
                             .background(
                                 Capsule().fill((pos.side == .long ? Theme.green : Theme.red).opacity(0.14))
                             )
 
                         Text("\(pos.leverage)x")
-                            .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                            .font(.system(size: 9, weight: .semibold, design: .rounded))
                             .foregroundColor(Theme.sub)
-                            .padding(.horizontal, 4.5)
+                            .padding(.horizontal, 4)
                             .padding(.vertical, 1.5)
                             .background(Capsule().fill(Theme.controlFill))
 
                         Text(pos.isolated ? "逐仓" : "全仓")
-                            .font(.system(size: 9))
+                            .font(.system(size: 8.5))
                             .foregroundColor(Theme.dim)
                     }
                 }
 
                 Text(symbolFullName)
-                    .font(.system(size: 9.5, design: .monospaced))
+                    .font(.system(size: 9, design: .monospaced))
                     .foregroundColor(Theme.dim)
-
-                if let pos = position {
-                    HStack(spacing: 4) {
-                        Text("标记价")
-                            .font(.system(size: 10))
-                            .foregroundColor(Theme.dim)
-                        AnimatedPriceText(value: pos.markPrice, enableTickFlash: true)
-                            .font(.system(size: 15, weight: .bold, design: .monospaced).monospacedDigit())
-                            .foregroundColor(Theme.text)
-                    }
-                    .padding(.top, 2)
-                }
             }
 
             Spacer()
 
-            VStack(alignment: .trailing, spacing: 4) {
+            VStack(alignment: .trailing, spacing: 3) {
                 Text("未实现盈亏")
-                    .font(.system(size: 10))
+                    .font(.system(size: 9.5))
                     .foregroundColor(Theme.dim)
 
                 if model.settings.privacyMode {
                     Text("••••")
-                        .font(.system(size: 20, weight: .bold, design: .rounded).monospacedDigit())
+                        .font(.system(size: 18, weight: .bold, design: .rounded).monospacedDigit())
                         .foregroundColor(pnlColor)
                     Text("••••")
-                        .font(.system(size: 11, weight: .medium, design: .rounded).monospacedDigit())
+                        .font(.system(size: 10.5, weight: .medium, design: .rounded).monospacedDigit())
                         .foregroundColor(pnlColor)
                 } else if let pos = position {
                     AnimatedMoneyText(value: pos.unrealizedPnL, signed: true, enableTickFlash: true)
-                        .font(.system(size: 20, weight: .bold, design: .rounded).monospacedDigit())
+                        .font(.system(size: 18, weight: .bold, design: .rounded).monospacedDigit())
                         .foregroundColor(pnlColor)
                         .minimumScaleFactor(0.8)
 
                     HStack(spacing: 3) {
                         Text("ROE")
-                            .font(.system(size: 9, weight: .medium))
+                            .font(.system(size: 8.5, weight: .medium))
                             .foregroundColor(pnlColor.opacity(0.85))
                         AnimatedROEText(value: pos.roe, enableTickFlash: true)
-                            .font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit())
+                            .font(.system(size: 10.5, weight: .semibold, design: .rounded).monospacedDigit())
                             .foregroundColor(pnlColor)
                     }
                 } else {
                     Text("已平仓")
-                        .font(.system(size: 15, weight: .medium))
+                        .font(.system(size: 14, weight: .medium))
                         .foregroundColor(Theme.dim)
                 }
             }
         }
-        .padding(14)
+        .padding(11)
         .background(
             RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                 .fill(Theme.cardFill)
@@ -569,6 +716,44 @@ struct SymbolKLinePlot: View {
                         .frame(width: 5, height: 5)
                         .position(last)
                 }
+            }
+        }
+    }
+}
+
+// MARK: - Funding Countdown Text
+
+struct FundingCountdownText: View {
+    let targetTime: Date?
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1.0)) { timeline in
+            if let targetTime {
+                let diff = targetTime.timeIntervalSince(timeline.date)
+                if diff > 0 {
+                    let totalSec = Int(diff)
+                    let h = totalSec / 3600
+                    let m = (totalSec % 3600) / 60
+                    let s = totalSec % 60
+                    let timeStr = String(format: "%02d:%02d:%02d", h, m, s)
+                    let isUrgent = diff < 900
+                    HStack(spacing: 2.5) {
+                        Image(systemName: "clock")
+                            .font(.system(size: 7.5))
+                            .foregroundColor(isUrgent ? Theme.amber : Theme.dim)
+                        Text("\(timeStr) 结算")
+                            .font(.system(size: 8.5, weight: isUrgent ? .bold : .medium, design: .monospaced))
+                            .foregroundColor(isUrgent ? Theme.amber : Theme.sub)
+                    }
+                } else {
+                    Text("结算中…")
+                        .font(.system(size: 8.5))
+                        .foregroundColor(Theme.amber)
+                }
+            } else {
+                Text("8h 结算")
+                    .font(.system(size: 8.5))
+                    .foregroundColor(Theme.dim)
             }
         }
     }

@@ -167,6 +167,59 @@ final class BinanceAPI {
         }
     }
 
+    /// Fetches 24hr ticker and funding rate / index price for a given symbol.
+    func fetchTicker(symbol: String, testnet: Bool) async throws -> MarketTicker {
+        var tickerComps = URLComponents(url: Self.baseURL(testnet: testnet).appendingPathComponent("/fapi/v1/ticker/24hr"), resolvingAgainstBaseURL: false)
+        tickerComps?.queryItems = [URLQueryItem(name: "symbol", value: symbol)]
+        guard let tickerURL = tickerComps?.url else { throw BinanceAPIError(code: 0, status: 0, apiMessage: "无法构造 Ticker URL") }
+
+        var premiumComps = URLComponents(url: Self.baseURL(testnet: testnet).appendingPathComponent("/fapi/v1/premiumIndex"), resolvingAgainstBaseURL: false)
+        premiumComps?.queryItems = [URLQueryItem(name: "symbol", value: symbol)]
+        guard let premiumURL = premiumComps?.url else { throw BinanceAPIError(code: 0, status: 0, apiMessage: "无法构造 PremiumIndex URL") }
+
+        let tickerReq = URLRequest(url: tickerURL)
+        let premiumReq = URLRequest(url: premiumURL)
+
+        async let tickerData = perform(tickerReq)
+        async let premiumData = perform(premiumReq)
+
+        let (tData, pData) = try await (tickerData, premiumData)
+        let tObj = (try? JSONSerialization.jsonObject(with: tData) as? [String: Any]) ?? [:]
+        let pObj = (try? JSONSerialization.jsonObject(with: pData) as? [String: Any]) ?? [:]
+
+        let lastPrice = Self.number(tObj["lastPrice"])
+        let priceChange = Self.number(tObj["priceChange"])
+        let priceChangePct = Self.number(tObj["priceChangePercent"])
+        let high24h = Self.number(tObj["highPrice"])
+        let low24h = Self.number(tObj["lowPrice"])
+        let volume24h = Self.number(tObj["volume"])
+        let quoteVolume24h = Self.number(tObj["quoteVolume"])
+
+        let markPrice = Self.number(pObj["markPrice"])
+        let indexPrice = Self.number(pObj["indexPrice"])
+        let fundingRate = (pObj["lastFundingRate"] as? String).flatMap(Double.init)
+        let nextFundingTime: Date? = {
+            if let ms = (pObj["nextFundingTime"] as? NSNumber)?.doubleValue ?? (pObj["nextFundingTime"] as? Double), ms > 0 {
+                return Date(timeIntervalSince1970: ms / 1000.0)
+            }
+            return nil
+        }()
+
+        return MarketTicker(symbol: symbol,
+                            lastPrice: lastPrice > 0 ? lastPrice : markPrice,
+                            markPrice: markPrice > 0 ? markPrice : lastPrice,
+                            indexPrice: indexPrice,
+                            priceChange24h: priceChange,
+                            priceChangePercent24h: priceChangePct,
+                            high24h: high24h,
+                            low24h: low24h,
+                            volume24h: volume24h,
+                            quoteVolume24h: quoteVolume24h,
+                            fundingRate: fundingRate,
+                            nextFundingTime: nextFundingTime,
+                            lastUpdated: Date())
+    }
+
     static func probe(pair: KeyPair, testnet: Bool, settings: AppSettings) async -> ProbeResult {
         let api = BinanceAPI(settings: settings)
         do {

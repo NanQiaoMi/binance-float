@@ -82,6 +82,31 @@ struct Position: Identifiable, Equatable {
     }
 }
 
+/// Comprehensive real-time market ticker and 24h stats for a specific symbol.
+struct MarketTicker: Equatable {
+    let symbol: String
+    var lastPrice: Double
+    var markPrice: Double
+    var indexPrice: Double
+    var priceChange24h: Double
+    var priceChangePercent24h: Double
+    var high24h: Double
+    var low24h: Double
+    var volume24h: Double
+    var quoteVolume24h: Double
+    var fundingRate: Double?
+    var nextFundingTime: Date?
+    var lastUpdated: Date
+
+    var basis: Double {
+        (indexPrice > 0 && lastPrice > 0) ? (lastPrice - indexPrice) : 0
+    }
+
+    var basisRate: Double {
+        (indexPrice > 0 && lastPrice > 0) ? ((lastPrice - indexPrice) / indexPrice * 100) : 0
+    }
+}
+
 enum PositionSort: String, CaseIterable, Identifiable {
     case exchange
     case pnl

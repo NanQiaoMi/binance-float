@@ -3,7 +3,14 @@ import CFNetwork
 
 protocol MarketStreamDelegate: AnyObject {
     func marketStreamDidUpdatePrice(symbol: String, price: Double)
+    func marketStreamDidUpdateMarkInfo(symbol: String, markPrice: Double, indexPrice: Double?, fundingRate: Double?, nextFundingTime: Date?)
+    func marketStreamDidUpdateTicker(symbol: String, lastPrice: Double, high24h: Double?, low24h: Double?, open24h: Double?, volCcy24h: Double?)
     func marketStreamConnectionStateChanged(isConnected: Bool)
+}
+
+extension MarketStreamDelegate {
+    func marketStreamDidUpdateMarkInfo(symbol: String, markPrice: Double, indexPrice: Double?, fundingRate: Double?, nextFundingTime: Date?) {}
+    func marketStreamDidUpdateTicker(symbol: String, lastPrice: Double, high24h: Double?, low24h: Double?, open24h: Double?, volCcy24h: Double?) {}
 }
 
 /// Native WebSocket client for real-time market mark price streams (Binance & OKX).
@@ -20,6 +27,7 @@ final class MarketStream: @unchecked Sendable {
     private var reconnectTimer: Timer?
 
     private var subscribedSymbols: Set<String> = []
+    private var focusedSymbol: String? = nil
     private(set) var isConnected: Bool = false
     private var isPaused: Bool = false
     private var isExplicitlyStopped: Bool = false
@@ -89,10 +97,27 @@ final class MarketStream: @unchecked Sendable {
                 let toAdd = symbols.subtracting(old)
                 let toRemove = old.subtracting(symbols)
                 if !toRemove.isEmpty {
-                    self.sendOKXSubscription(Array(toRemove), subscribe: false)
+                    self.sendOKXSubscription(Array(toRemove), channel: "mark-price", subscribe: false)
                 }
                 if !toAdd.isEmpty {
-                    self.sendOKXSubscription(Array(toAdd), subscribe: true)
+                    self.sendOKXSubscription(Array(toAdd), channel: "mark-price", subscribe: true)
+                }
+            }
+        }
+    }
+
+    func setFocusedSymbol(_ symbol: String?) {
+        queue.async {
+            let old = self.focusedSymbol
+            self.focusedSymbol = symbol
+            if self.exchange == .okx && self.isConnected {
+                if let old, old != symbol {
+                    self.sendOKXSubscription([old], channel: "tickers", subscribe: false)
+                    self.sendOKXSubscription([old], channel: "funding-rate", subscribe: false)
+                }
+                if let symbol {
+                    self.sendOKXSubscription([symbol], channel: "tickers", subscribe: true)
+                    self.sendOKXSubscription([symbol], channel: "funding-rate", subscribe: true)
                 }
             }
         }
@@ -143,7 +168,11 @@ final class MarketStream: @unchecked Sendable {
         if exchange == .okx {
             // OKX requires explicit subscription frame
             if !subscribedSymbols.isEmpty {
-                sendOKXSubscription(Array(subscribedSymbols), subscribe: true)
+                sendOKXSubscription(Array(subscribedSymbols), channel: "mark-price", subscribe: true)
+            }
+            if let focused = focusedSymbol {
+                sendOKXSubscription([focused], channel: "tickers", subscribe: true)
+                sendOKXSubscription([focused], channel: "funding-rate", subscribe: true)
             }
         }
     }
@@ -257,14 +286,27 @@ final class MarketStream: @unchecked Sendable {
         }
 
         let needed = subscribedSymbols
+        let focused = focusedSymbol
         for item in list {
             guard let symbol = item["s"] as? String,
-                  needed.contains(symbol),
                   let priceStr = item["p"] as? String,
                   let price = Double(priceStr), price > 0 else {
                 continue
             }
-            notifyPriceUpdate(symbol: symbol, price: price)
+            if needed.contains(symbol) {
+                notifyPriceUpdate(symbol: symbol, price: price)
+            }
+            if focused == symbol {
+                let indexPrice = (item["i"] as? String).flatMap(Double.init)
+                let fundingRate = (item["r"] as? String).flatMap(Double.init)
+                let nextFundingTime: Date? = {
+                    if let ms = item["T"] as? Double ?? (item["T"] as? Int64).map(Double.init), ms > 0 {
+                        return Date(timeIntervalSince1970: ms / 1000.0)
+                    }
+                    return nil
+                }()
+                notifyMarkInfo(symbol: symbol, markPrice: price, indexPrice: indexPrice, fundingRate: fundingRate, nextFundingTime: nextFundingTime)
+            }
         }
     }
 
@@ -275,29 +317,61 @@ final class MarketStream: @unchecked Sendable {
         if text == "pong" { return }
 
         guard let data = text.data(using: .utf8),
-              let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return
-        }
-
-        guard let arg = dict["arg"] as? [String: Any],
-              let channel = arg["channel"] as? String, channel == "mark-price",
+              let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let arg = dict["arg"] as? [String: Any],
+              let channel = arg["channel"] as? String,
               let dataList = dict["data"] as? [[String: Any]] else {
             return
         }
 
-        for item in dataList {
-            guard let instId = item["instId"] as? String,
-                  let markPxStr = item["markPx"] as? String,
-                  let price = Double(markPxStr), price > 0 else {
-                continue
+        switch channel {
+        case "mark-price":
+            for item in dataList {
+                guard let instId = item["instId"] as? String,
+                      let markPxStr = item["markPx"] as? String,
+                      let price = Double(markPxStr), price > 0 else {
+                    continue
+                }
+                notifyPriceUpdate(symbol: instId, price: price)
+                if focusedSymbol == instId {
+                    let idxPx = (item["idxPx"] as? String).flatMap(Double.init)
+                    notifyMarkInfo(symbol: instId, markPrice: price, indexPrice: idxPx, fundingRate: nil, nextFundingTime: nil)
+                }
             }
-            notifyPriceUpdate(symbol: instId, price: price)
+        case "tickers":
+            for item in dataList {
+                guard let instId = item["instId"] as? String,
+                      let lastStr = item["last"] as? String,
+                      let lastPrice = Double(lastStr), lastPrice > 0 else { continue }
+                let high = (item["high24h"] as? String).flatMap(Double.init)
+                let low = (item["low24h"] as? String).flatMap(Double.init)
+                let open = (item["open24h"] as? String).flatMap(Double.init)
+                let volCcy = (item["volCcy24h"] as? String).flatMap(Double.init)
+                notifyTicker(symbol: instId, lastPrice: lastPrice, high24h: high, low24h: low, open24h: open, volCcy24h: volCcy)
+            }
+        case "funding-rate":
+            for item in dataList {
+                guard let instId = item["instId"] as? String else { continue }
+                let rate = (item["fundingRate"] as? String).flatMap(Double.init)
+                let nextTime: Date? = {
+                    if let msStr = item["nextFundingTime"] as? String ?? item["fundingTime"] as? String,
+                       let ms = Double(msStr), ms > 0 {
+                        return Date(timeIntervalSince1970: ms / 1000.0)
+                    }
+                    return nil
+                }()
+                if focusedSymbol == instId {
+                    notifyMarkInfo(symbol: instId, markPrice: 0, indexPrice: nil, fundingRate: rate, nextFundingTime: nextTime)
+                }
+            }
+        default:
+            break
         }
     }
 
-    private func sendOKXSubscription(_ symbols: [String], subscribe: Bool) {
+    private func sendOKXSubscription(_ symbols: [String], channel: String = "mark-price", subscribe: Bool) {
         guard !symbols.isEmpty, let task else { return }
-        let args = symbols.map { ["channel": "mark-price", "instId": $0] }
+        let args = symbols.map { ["channel": channel, "instId": $0] }
         let payload: [String: Any] = [
             "op": subscribe ? "subscribe" : "unsubscribe",
             "args": args
@@ -334,6 +408,18 @@ final class MarketStream: @unchecked Sendable {
     private func notifyPriceUpdate(symbol: String, price: Double) {
         DispatchQueue.main.async { [weak self] in
             self?.delegate?.marketStreamDidUpdatePrice(symbol: symbol, price: price)
+        }
+    }
+
+    private func notifyMarkInfo(symbol: String, markPrice: Double, indexPrice: Double?, fundingRate: Double?, nextFundingTime: Date?) {
+        DispatchQueue.main.async { [weak self] in
+            self?.delegate?.marketStreamDidUpdateMarkInfo(symbol: symbol, markPrice: markPrice, indexPrice: indexPrice, fundingRate: fundingRate, nextFundingTime: nextFundingTime)
+        }
+    }
+
+    private func notifyTicker(symbol: String, lastPrice: Double, high24h: Double?, low24h: Double?, open24h: Double?, volCcy24h: Double?) {
+        DispatchQueue.main.async { [weak self] in
+            self?.delegate?.marketStreamDidUpdateTicker(symbol: symbol, lastPrice: lastPrice, high24h: high24h, low24h: low24h, open24h: open24h, volCcy24h: volCcy24h)
         }
     }
 }
