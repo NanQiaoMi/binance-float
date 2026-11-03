@@ -21,16 +21,21 @@ struct SettingsView: View {
         ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 12) {
-                    header
-                    dataCard
-                    dataProvenanceCard
-                    historyCard
-                    appearanceCard
-                    anomalyCard
-                    networkCard
-                    credentialsCard
-                    systemCard
-                    about
+                    Group {
+                        header
+                        dataCard
+                        dataProvenanceCard
+                        historyCard
+                        appearanceCard
+                        anomalyCard
+                    }
+                    Group {
+                        riskAlertCard
+                        networkCard
+                        credentialsCard
+                        systemCard
+                        about
+                    }
                 }
                 .padding(16)
                 .id("settings-top")
@@ -398,6 +403,55 @@ struct SettingsView: View {
                 .font(.system(size: 9).monospacedDigit())
                 .foregroundColor(Theme.text)
                 .frame(width: 62, alignment: .trailing)
+        }
+    }
+
+    private var riskAlertCard: some View {
+        SettingsCard(title: "风控与极端行情预警") {
+            VStack(alignment: .leading, spacing: 10) {
+                Toggle(isOn: $model.settings.enableRiskAlerts) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("启用实时风控预警")
+                            .font(.system(size: 11.5))
+                            .foregroundColor(Theme.text)
+                        Text("强平距离逼近、ADL 高风险排队或高资金费率交割临近时提醒")
+                            .font(.system(size: 9.5))
+                            .foregroundColor(Theme.dim)
+                    }
+                }
+                .toggleStyle(.switch)
+                .controlSize(.small)
+
+                if model.settings.enableRiskAlerts {
+                    Toggle(isOn: $model.settings.enableSoundAlert) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("系统警报音效 (Funk / Basso)")
+                                .font(.system(size: 11.5))
+                                .foregroundColor(Theme.text)
+                            Text("触发极危时自动播放 macOS 原生音效并节流（60秒最多一次）")
+                                .font(.system(size: 9.5))
+                                .foregroundColor(Theme.dim)
+                        }
+                    }
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+
+                    HStack(spacing: 10) {
+                        Text("强平预警距离")
+                            .font(.system(size: 11.5))
+                            .frame(width: 82, alignment: .leading)
+                        Slider(value: $model.settings.liquidationAlertThresholdPct, in: 2.0...15.0, step: 0.5)
+                        Text(String(format: "≤ %.1f%%", model.settings.liquidationAlertThresholdPct))
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .foregroundColor(Theme.red)
+                            .frame(width: 50, alignment: .trailing)
+                    }
+
+                    Text("当持仓价格距强平价小于此阈值时，自动触发视觉红框脉冲与警报音。")
+                        .font(.system(size: 9.5))
+                        .foregroundColor(Theme.dim)
+                }
+            }
         }
     }
 

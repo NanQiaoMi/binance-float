@@ -303,6 +303,7 @@ final class AppModel: ObservableObject {
             nextRetryAt = nil
             autoRetryScheduled = false
             recordHistory(fresh)
+            RiskAlertEngine.shared.checkPositions(fresh.positions, settings: settings)
             let symbols = Set(fresh.positions.map(\.symbol))
             marketStream?.updateSubscribedSymbols(symbols)
             if anomalyAlertsEnabled, let previousPortfolio {
@@ -863,6 +864,7 @@ final class AppModel: ObservableObject {
                 guard !Task.isCancelled, self.selectedSymbol == symbol else { return }
                 self.selectedTicker = ticker
                 self.isTickerLoading = false
+                RiskAlertEngine.shared.checkFunding(symbol: symbol, fundingRate: ticker.fundingRate, nextFundingTime: ticker.nextFundingTime, settings: self.settings)
             } catch {
                 guard !Task.isCancelled, self.selectedSymbol == symbol else { return }
                 self.isTickerLoading = false
@@ -1022,12 +1024,14 @@ extension AppModel: MarketStreamDelegate {
                 let fresh = current.updating(positions: newPositions)
                 self.portfolio = fresh
                 self.recordHistory(fresh)
+                RiskAlertEngine.shared.checkPositions(fresh.positions, settings: self.settings)
             }
         }
     }
 
     func marketStreamDidUpdateMarkInfo(symbol: String, markPrice: Double, indexPrice: Double?, fundingRate: Double?, nextFundingTime: Date?) {
         Task { @MainActor in
+            RiskAlertEngine.shared.checkFunding(symbol: symbol, fundingRate: fundingRate, nextFundingTime: nextFundingTime, settings: self.settings)
             guard self.selectedSymbol == symbol else { return }
             if var current = self.selectedTicker {
                 if markPrice > 0 { current.markPrice = markPrice }

@@ -1015,7 +1015,12 @@ struct PositionRow: View, Equatable {
         .frame(height: WidgetMetrics.rowHeight)
         .background(anomaly != nil ? Theme.amber.opacity(0.10) : (hovered ? Theme.hover : Color.clear))
         .overlay(alignment: .leading) {
-            if anomaly != nil {
+            if position.isCriticalRisk {
+                RoundedRectangle(cornerRadius: 1.5)
+                    .fill(Theme.red)
+                    .frame(width: 3, height: 26)
+                    .padding(.leading, 2)
+            } else if anomaly != nil {
                 RoundedRectangle(cornerRadius: 1)
                     .fill(Theme.amber)
                     .frame(width: 2, height: 26)
