@@ -30,7 +30,7 @@ struct SymbolDetailView: View {
     @State private var pulseWarning: Bool = false
     @State private var candleZoomBars: Int = 32
     @State private var isChartExpanded: Bool = false
-    @State private var middleTab: MiddleTab = (ProcessInfo.processInfo.environment["BNF_MIDDLE_TAB"] == "risk") ? .risk : .orderbook
+    @State private var middleTab: MiddleTab = (ProcessInfo.processInfo.environment["BNF_MIDDLE_TAB"] == "orderbook") ? .orderbook : .risk
     @State private var showEnableTradingDialog: Bool = false
 
     // Quick Trade & TP/SL States
@@ -176,13 +176,13 @@ struct SymbolDetailView: View {
             Button(action: onBack) {
                 HStack(spacing: 3) {
                     Image(systemName: "chevron.left")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(size: 9.5, weight: .bold))
                     Text("列表")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: 10, weight: .medium))
                 }
                 .foregroundColor(Theme.sub)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3.5)
+                .padding(.horizontal, 8)
+                .frame(height: 22)
                 .background(Capsule().fill(Theme.controlFill))
                 .contentShape(Capsule())
             }
@@ -195,39 +195,41 @@ struct SymbolDetailView: View {
 
             Spacer()
 
-            IconButton(
-                symbol: model.isWatched(symbol) ? "star.fill" : "star",
-                help: model.isWatched(symbol) ? "从自选关注中移除" : "添加至自选关注",
-                active: model.isWatched(symbol),
-                activeColor: Theme.amber
-            ) {
-                withAnimation(.easeInOut(duration: 0.15)) {
-                    model.toggleWatchlist(symbol)
-                }
-            }
-
-            if let position {
-                IconButton(symbol: "arrow.up.forward.app", help: "在浏览器中打开交易终端") {
-                    openTradeURL(for: position)
+            // Grouped Right Action Toolbar
+            HStack(spacing: 1) {
+                IconButton(
+                    symbol: model.isWatched(symbol) ? "star.fill" : "star",
+                    help: model.isWatched(symbol) ? "从自选关注中移除" : "添加至自选关注",
+                    active: model.isWatched(symbol),
+                    activeColor: Theme.amber
+                ) {
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        model.toggleWatchlist(symbol)
+                    }
                 }
 
-                IconButton(symbol: "doc.on.doc", help: "复制仓位信息") {
-                    copyPositionInfo(position)
+                IconButton(symbol: model.settings.privacyMode ? "eye.slash" : "eye",
+                           help: model.settings.privacyMode ? "显示金额" : "隐藏金额",
+                           active: model.settings.privacyMode) {
+                    model.togglePrivacy()
+                }
+
+                if let position {
+                    IconButton(symbol: "arrow.up.forward.app", help: "在浏览器中打开交易终端") {
+                        openTradeURL(for: position)
+                    }
+                }
+
+                IconButton(symbol: "xmark", help: "关闭详情") {
+                    onBack()
                 }
             }
-
-            IconButton(symbol: model.settings.privacyMode ? "eye.slash" : "eye",
-                       help: model.settings.privacyMode ? "显示金额" : "隐藏金额",
-                       active: model.settings.privacyMode) {
-                model.togglePrivacy()
-            }
-
-            IconButton(symbol: "xmark", help: "关闭详情") {
-                onBack()
-            }
+            .padding(.horizontal, 3)
+            .frame(height: 24)
+            .background(Capsule().fill(Theme.controlFill))
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 14)
+        .padding(.horizontal, 14)
+        .padding(.top, 12)
         .frame(height: 38)
     }
 
@@ -291,39 +293,35 @@ struct SymbolDetailView: View {
         let lastPrice = (ticker?.lastPrice ?? 0) > 0 ? (ticker?.lastPrice ?? currentMark) : currentMark
         let changePct = ticker?.priceChangePercent24h ?? 0
 
-        return VStack(spacing: 6) {
-            // Row 1: Symbol & Side & Leverage (Left) + Unrealized PnL & ROE (Right)
+        return VStack(spacing: 7) {
+            // Row 1: Symbol & Direction/Leverage (Left) + Unrealized PnL & ROE (Right)
             HStack(alignment: .center, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 5) {
                         Text(displaySymbol)
-                            .font(.system(size: 15.5, weight: .bold, design: .rounded))
+                            .font(.system(size: 16, weight: .bold, design: .rounded))
                             .foregroundColor(Theme.text)
 
                         if let pos = position {
                             Text(pos.side == .long ? "多" : "空")
                                 .font(.system(size: 8.5, weight: .bold))
                                 .foregroundColor(pos.side == .long ? Theme.green : Theme.red)
-                                .padding(.horizontal, 4)
-                                .padding(.vertical, 1.2)
-                                .background(Capsule().fill((pos.side == .long ? Theme.green : Theme.red).opacity(0.14)))
+                                .padding(.horizontal, 4.5)
+                                .padding(.vertical, 1.5)
+                                .background(Capsule().fill((pos.side == .long ? Theme.green : Theme.red).opacity(0.12)))
 
-                            Text("\(pos.leverage)x")
-                                .font(.system(size: 8.5, weight: .semibold, design: .rounded))
-                                .foregroundColor(Theme.sub)
-                                .padding(.horizontal, 3.5)
-                                .padding(.vertical, 1.2)
-                                .background(Capsule().fill(Theme.controlFill))
-
-                            Text(pos.isolated ? "逐仓" : "全仓")
-                                .font(.system(size: 8))
+                            Text("\(pos.leverage)x \(pos.isolated ? "逐仓" : "全仓")")
+                                .font(.system(size: 8.5, weight: .medium, design: .rounded))
                                 .foregroundColor(Theme.dim)
+                                .padding(.horizontal, 4.5)
+                                .padding(.vertical, 1.5)
+                                .background(Capsule().fill(Theme.controlFill))
                         }
                     }
 
                     Text(symbolFullName)
-                        .font(.system(size: 8, design: .monospaced))
-                        .foregroundColor(Theme.dim)
+                        .font(.system(size: 8))
+                        .foregroundColor(Theme.dim.opacity(0.85))
                 }
 
                 Spacer()
@@ -331,18 +329,18 @@ struct SymbolDetailView: View {
                 VStack(alignment: .trailing, spacing: 1.5) {
                     if model.settings.privacyMode {
                         Text("••••")
-                            .font(.system(size: 15.5, weight: .bold, design: .rounded).monospacedDigit())
+                            .font(.system(size: 16, weight: .bold, design: .rounded).monospacedDigit())
                             .foregroundColor(pnlColor)
                         Text("••••")
                             .font(.system(size: 9.5, weight: .medium, design: .rounded).monospacedDigit())
                             .foregroundColor(pnlColor)
                     } else if let pos = position {
-                        HStack(spacing: 2.5) {
+                        HStack(alignment: .firstTextBaseline, spacing: 3) {
                             Text("浮盈")
                                 .font(.system(size: 8))
                                 .foregroundColor(Theme.dim)
                             AnimatedMoneyText(value: pos.unrealizedPnL, signed: true, enableTickFlash: true)
-                                .font(.system(size: 15.5, weight: .bold, design: .rounded).monospacedDigit())
+                                .font(.system(size: 16, weight: .bold, design: .rounded).monospacedDigit())
                                 .foregroundColor(pnlColor)
                                 .minimumScaleFactor(0.8)
                         }
@@ -363,39 +361,40 @@ struct SymbolDetailView: View {
                 }
             }
 
-            // Row 2: Price (Left) + Key Reference Price (Right)
+            // Row 2: Price & 24h Change (Left) + Cost & Liq Price (Right)
             HStack(alignment: .center, spacing: 8) {
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
                     AnimatedPriceText(value: lastPrice, enableTickFlash: true)
-                        .font(.system(size: 17, weight: .bold, design: .rounded).monospacedDigit())
+                        .font(.system(size: 18, weight: .bold, design: .rounded).monospacedDigit())
                         .foregroundColor(Theme.text)
 
                     if changePct != 0 {
-                        HStack(spacing: 1.5) {
+                        HStack(spacing: 2) {
                             Image(systemName: changePct >= 0 ? "arrowtriangle.up.fill" : "arrowtriangle.down.fill")
                                 .font(.system(size: 5.5))
                             Text(String(format: "%+.2f%%", changePct))
                                 .font(.system(size: 8.5, weight: .bold, design: .rounded).monospacedDigit())
                         }
                         .foregroundColor(changePct >= 0 ? Theme.green : Theme.red)
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 1)
-                        .background(Capsule().fill((changePct >= 0 ? Theme.green : Theme.red).opacity(0.14)))
+                        .padding(.horizontal, 4.5)
+                        .padding(.vertical, 1.5)
+                        .background(Capsule().fill((changePct >= 0 ? Theme.green : Theme.red).opacity(0.12)))
                     }
                 }
 
                 Spacer()
 
                 if let pos = position {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 5) {
                         HStack(spacing: 2) {
-                            Text("成本").font(.system(size: 7.5)).foregroundColor(Theme.dim)
-                            Text(Fmt.price(pos.entryPrice)).font(.system(size: 8, weight: .semibold, design: .monospaced).monospacedDigit()).foregroundColor(Theme.sub)
+                            Text("成本").font(.system(size: 8)).foregroundColor(Theme.dim)
+                            Text(Fmt.price(pos.entryPrice)).font(.system(size: 8.5, weight: .semibold, design: .monospaced).monospacedDigit()).foregroundColor(Theme.sub)
                         }
                         if pos.liquidationPrice > 0 && pos.liquidationPrice < 1e12 {
+                            Text("·").font(.system(size: 8, weight: .bold)).foregroundColor(Theme.dim.opacity(0.4))
                             HStack(spacing: 2) {
-                                Text("强平").font(.system(size: 7.5)).foregroundColor(Theme.dim)
-                                Text(Fmt.price(pos.liquidationPrice)).font(.system(size: 8, weight: .semibold, design: .monospaced).monospacedDigit()).foregroundColor(liqColor)
+                                Text("强平").font(.system(size: 8)).foregroundColor(Theme.dim)
+                                Text(Fmt.price(pos.liquidationPrice)).font(.system(size: 8.5, weight: .semibold, design: .monospaced).monospacedDigit()).foregroundColor(liqColor)
                             }
                         }
                     }
@@ -413,17 +412,16 @@ struct SymbolDetailView: View {
                 }
             }
 
-            Divider().background(Theme.cardBorder)
-
-            // Row 3: Sub-strip (Mark Price, Funding Countdown, ADL, Margin Risk Gauge)
-            HStack(spacing: 7) {
-                HStack(spacing: 2) {
+            // Row 3: Minimalist Financial Ticket Sub-Strip
+            HStack(spacing: 0) {
+                HStack(spacing: 2.5) {
                     Text("标记").font(.system(size: 7.5)).foregroundColor(Theme.dim)
                     Text(Fmt.price(currentMark)).font(.system(size: 8, weight: .semibold, design: .monospaced).monospacedDigit()).foregroundColor(Theme.sub)
                 }
 
                 if let ticker, let rate = ticker.fundingRate {
-                    HStack(spacing: 2) {
+                    Text("·").font(.system(size: 8, weight: .bold)).foregroundColor(Theme.dim.opacity(0.35)).padding(.horizontal, 5)
+                    HStack(spacing: 2.5) {
                         Text("费率").font(.system(size: 7.5)).foregroundColor(Theme.dim)
                         Text(String(format: "%+.4f%%", rate * 100))
                             .font(.system(size: 7.5, weight: .bold, design: .monospaced).monospacedDigit())
@@ -431,20 +429,26 @@ struct SymbolDetailView: View {
                     }
                 }
 
+                Text("·").font(.system(size: 8, weight: .bold)).foregroundColor(Theme.dim.opacity(0.35)).padding(.horizontal, 5)
                 FundingCountdownText(targetTime: ticker?.nextFundingTime)
 
                 Spacer(minLength: 4)
 
                 if let pos = position {
-                    adlIndicator(ranking: pos.adlRanking)
-                    marginRiskGauge(pos: pos)
+                    HStack(spacing: 6) {
+                        adlIndicator(ranking: pos.adlRanking)
+                        Text("·").font(.system(size: 8, weight: .bold)).foregroundColor(Theme.dim.opacity(0.35))
+                        marginRiskGauge(pos: pos)
+                    }
                 }
             }
+            .padding(.top, 2)
         }
-        .padding(9)
+        .padding(10)
         .background(
             RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                 .fill(Theme.cardFill)
+                .shadow(color: Color.black.opacity(0.025), radius: 2, y: 1)
         )
         .overlay {
             if position?.isCriticalRisk == true && model.settings.enableRiskAlerts {
@@ -642,10 +646,11 @@ struct SymbolDetailView: View {
                 .frame(height: chartHeight)
             }
         }
-        .padding(9)
+        .padding(10)
         .background(
             RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                 .fill(Theme.cardFill)
+                .shadow(color: Color.black.opacity(0.025), radius: 2, y: 1)
         )
         .overlay(
             RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
@@ -717,14 +722,20 @@ struct SymbolDetailView: View {
 
                     if showMA {
                         if let v7 = ma7.last ?? nil {
-                            Text("MA7: \(Fmt.price(v7))")
-                                .font(.system(size: 8, weight: .medium, design: .monospaced).monospacedDigit())
-                                .foregroundColor(Color(hex: 0x38bdf8))
+                            HStack(spacing: 2) {
+                                Circle().fill(Color(hex: 0x38bdf8)).frame(width: 4, height: 4)
+                                Text("MA7: \(Fmt.price(v7))")
+                                    .font(.system(size: 8, weight: .medium, design: .monospaced).monospacedDigit())
+                                    .foregroundColor(Theme.sub)
+                            }
                         }
                         if let v25 = ma25.last ?? nil {
-                            Text("MA25: \(Fmt.price(v25))")
-                                .font(.system(size: 8, weight: .medium, design: .monospaced).monospacedDigit())
-                                .foregroundColor(Color(hex: 0xfbbf24))
+                            HStack(spacing: 2) {
+                                Circle().fill(Color(hex: 0xfbbf24)).frame(width: 4, height: 4)
+                                Text("MA25: \(Fmt.price(v25))")
+                                    .font(.system(size: 8, weight: .medium, design: .monospaced).monospacedDigit())
+                                    .foregroundColor(Theme.sub)
+                            }
                         }
                     }
 
@@ -736,7 +747,7 @@ struct SymbolDetailView: View {
                             Text(Fmt.price(last.close))
                                 .font(.system(size: 8, weight: .bold, design: .monospaced).monospacedDigit())
                                 .foregroundColor(last.isUp ? Theme.green : Theme.red)
-                            Text("成交量:").font(.system(size: 7.5)).foregroundColor(Theme.dim)
+                            Text("量:").font(.system(size: 7.5)).foregroundColor(Theme.dim)
                             Text(Fmt.compactTurnover(last.volume))
                                 .font(.system(size: 8, design: .monospaced).monospacedDigit())
                                 .foregroundColor(Theme.sub)
@@ -812,10 +823,11 @@ struct SymbolDetailView: View {
                 positionRiskCockpit
             }
         }
-        .padding(9)
+        .padding(10)
         .background(
             RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                 .fill(Theme.cardFill)
+                .shadow(color: Color.black.opacity(0.025), radius: 2, y: 1)
         )
         .overlay(
             RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
@@ -858,9 +870,9 @@ struct SymbolDetailView: View {
                             .font(.system(size: 8, weight: .semibold, design: .monospaced).monospacedDigit())
                             .foregroundColor(liqColor)
                     }
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3.5)
-                    .background(RoundedRectangle(cornerRadius: 4).fill(Theme.controlFill.opacity(0.6)))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Theme.controlFill.opacity(0.4)))
                 }
             } else {
                 VStack(spacing: 4) {
@@ -878,33 +890,33 @@ struct SymbolDetailView: View {
     }
 
     private func riskCardItem(title: String, value: String, sub: String, color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 2.5) {
             Text(title)
                 .font(.system(size: 7.5))
                 .foregroundColor(Theme.dim)
 
             if model.settings.privacyMode && (title.contains("数量") || title.contains("保证金")) {
                 Text("••••")
-                    .font(.system(size: 10, weight: .bold, design: .monospaced).monospacedDigit())
+                    .font(.system(size: 10.5, weight: .bold, design: .monospaced).monospacedDigit())
                     .foregroundColor(color)
             } else {
                 Text(value)
-                    .font(.system(size: 10.5, weight: .bold, design: .monospaced).monospacedDigit())
+                    .font(.system(size: 11, weight: .bold, design: .monospaced).monospacedDigit())
                     .foregroundColor(color)
                     .lineLimit(1)
             }
 
             Text(sub)
                 .font(.system(size: 7, design: .monospaced))
-                .foregroundColor(Theme.dim.opacity(0.8))
+                .foregroundColor(Theme.dim.opacity(0.85))
                 .lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 8)
-        .padding(.vertical, 5)
+        .padding(.vertical, 5.5)
         .background(
-            RoundedRectangle(cornerRadius: 5)
-                .fill(Theme.controlFill.opacity(0.6))
+            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                .fill(Theme.controlFill.opacity(0.4))
         )
     }
 
@@ -1107,10 +1119,11 @@ struct SymbolDetailView: View {
                 )
             }
         }
-        .padding(8)
+        .padding(10)
         .background(
             RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                 .fill(Theme.cardFill)
+                .shadow(color: Color.black.opacity(0.025), radius: 2, y: 1)
         )
         .overlay(
             RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
@@ -2046,28 +2059,24 @@ struct CandlestickChartView: View {
 
                 // Group 4: High / Low Peak Badges & Crosshair Cursor
                 Group {
-                    // High / Low Peak Badges
+                    // High / Low Peak Labels (Clean, minimal typography without clunky gray pills)
                     if let maxIdx = candles.firstIndex(where: { $0.high == cMax }),
                        let minIdx = candles.firstIndex(where: { $0.low == cMin }) {
                         let highX = CGFloat(maxIdx) * spacing + spacing / 2
                         let highY = priceAreaHeight - CGFloat((cMax - paddedMin) / totalRange) * priceAreaHeight
-                        Text("高 \(Fmt.price(cMax))")
-                            .font(.system(size: 7.5, weight: .semibold, design: .monospaced))
-                            .foregroundColor(Theme.sub)
-                            .padding(.horizontal, 3.5)
-                            .padding(.vertical, 1)
-                            .background(Capsule().fill(Theme.controlFill.opacity(0.85)))
-                            .position(x: min(max(30, highX), chartPlotWidth - 30), y: max(7, highY - 9))
+                        HStack(spacing: 1.5) {
+                            Text("高").font(.system(size: 6.5)).foregroundColor(Theme.dim)
+                            Text(Fmt.price(cMax)).font(.system(size: 7, weight: .semibold, design: .monospaced).monospacedDigit()).foregroundColor(Theme.sub)
+                        }
+                        .position(x: min(max(30, highX), chartPlotWidth - 30), y: max(6, highY - 7))
 
                         let lowX = CGFloat(minIdx) * spacing + spacing / 2
                         let lowY = priceAreaHeight - CGFloat((cMin - paddedMin) / totalRange) * priceAreaHeight
-                        Text("低 \(Fmt.price(cMin))")
-                            .font(.system(size: 7.5, weight: .semibold, design: .monospaced))
-                            .foregroundColor(Theme.dim)
-                            .padding(.horizontal, 3.5)
-                            .padding(.vertical, 1)
-                            .background(Capsule().fill(Theme.controlFill.opacity(0.85)))
-                            .position(x: min(max(30, lowX), chartPlotWidth - 30), y: min(priceAreaHeight - 6, lowY + 9))
+                        HStack(spacing: 1.5) {
+                            Text("低").font(.system(size: 6.5)).foregroundColor(Theme.dim)
+                            Text(Fmt.price(cMin)).font(.system(size: 7, weight: .semibold, design: .monospaced).monospacedDigit()).foregroundColor(Theme.sub)
+                        }
+                        .position(x: min(max(30, lowX), chartPlotWidth - 30), y: min(priceAreaHeight - 5, lowY + 7))
                     }
 
                     // Crosshair Cursor & Highlight Dot
@@ -2216,9 +2225,9 @@ struct MicroOrderBookView: View {
     private func orderBookRow(level: OrderBookLevel, isBid: Bool) -> some View {
         GeometryReader { geo in
             ZStack(alignment: .trailing) {
-                // Depth Bar from right edge
+                // Subtle Depth Bar from right edge
                 Rectangle()
-                    .fill(isBid ? Theme.green.opacity(0.13) : Theme.red.opacity(0.13))
+                    .fill(isBid ? Theme.green.opacity(0.08) : Theme.red.opacity(0.08))
                     .frame(width: max(0, min(geo.size.width, geo.size.width * CGFloat(level.depthPercent))))
 
                 // Row Text Content
