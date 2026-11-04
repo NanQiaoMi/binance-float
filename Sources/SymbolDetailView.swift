@@ -28,7 +28,7 @@ struct SymbolDetailView: View {
     @State private var hoverPoint: Double? = nil
     @State private var hoveredCandle: CandleBar? = nil
     @State private var pulseWarning: Bool = false
-    @State private var candleZoomBars: Int = 32
+    @State private var candleZoomBars: Int = 48
     @State private var isChartExpanded: Bool = false
     @State private var middleTab: MiddleTab = (ProcessInfo.processInfo.environment["BNF_MIDDLE_TAB"] == "orderbook") ? .orderbook : .risk
     @State private var showEnableTradingDialog: Bool = false
@@ -80,65 +80,98 @@ struct SymbolDetailView: View {
         }
         .frame(width: WidgetMetrics.expandedWidth)
         .background {
-            // Invisible keyboard shortcut handlers
+            // Invisible keyboard shortcut handlers (split into subgroups to stay within 10-child ViewBuilder limit)
             Group {
-                Button("") { onBack() }
-                    .keyboardShortcut(.escape, modifiers: [])
-                Button("") {
-                    model.candleInterval = .m15
-                    model.fetchSymbolCandles(symbol: symbol, interval: .m15)
-                }
-                .keyboardShortcut("1", modifiers: [])
-                Button("") {
-                    model.candleInterval = .h1
-                    model.fetchSymbolCandles(symbol: symbol, interval: .h1)
-                }
-                .keyboardShortcut("2", modifiers: [])
-                Button("") {
-                    model.candleInterval = .h4
-                    model.fetchSymbolCandles(symbol: symbol, interval: .h4)
-                }
-                .keyboardShortcut("3", modifiers: [])
-                Button("") {
-                    model.candleInterval = .d1
-                    model.fetchSymbolCandles(symbol: symbol, interval: .d1)
-                }
-                .keyboardShortcut("4", modifiers: [])
-                Button("") {
-                    withAnimation(.easeInOut(duration: 0.15)) {
-                        model.candleChartStyle = (model.candleChartStyle == .candle ? .line : .candle)
+                Group {
+                    Button("") { onBack() }
+                        .keyboardShortcut(.escape, modifiers: [])
+                    Button("") {
+                        model.candleInterval = .m15
+                        model.fetchSymbolCandles(symbol: symbol, interval: .m15)
                     }
+                    .keyboardShortcut("1", modifiers: [])
+                    Button("") {
+                        model.candleInterval = .h1
+                        model.fetchSymbolCandles(symbol: symbol, interval: .h1)
+                    }
+                    .keyboardShortcut("2", modifiers: [])
+                    Button("") {
+                        model.candleInterval = .h4
+                        model.fetchSymbolCandles(symbol: symbol, interval: .h4)
+                    }
+                    .keyboardShortcut("3", modifiers: [])
+                    Button("") {
+                        model.candleInterval = .d1
+                        model.fetchSymbolCandles(symbol: symbol, interval: .d1)
+                    }
+                    .keyboardShortcut("4", modifiers: [])
+                    Button("") {
+                        withAnimation(.easeInOut(duration: 0.15)) {
+                            model.candleChartStyle = (model.candleChartStyle == .candle ? .line : .candle)
+                        }
+                    }
+                    .keyboardShortcut("c", modifiers: [])
                 }
-                .keyboardShortcut("c", modifiers: [])
+                Group {
+                    // K-Line Zoom Shortcuts
+                    Button("") {
+                        withAnimation(.easeInOut(duration: 0.12)) {
+                            candleZoomBars = max(16, candleZoomBars - 8)
+                        }
+                    }
+                    .keyboardShortcut("=", modifiers: [])
 
-                // Navigation Paging Shortcuts
-                Button("") {
-                    withAnimation(.easeInOut(duration: 0.15)) {
-                        model.switchToAdjacentSymbol(offset: -1)
+                    Button("") {
+                        withAnimation(.easeInOut(duration: 0.12)) {
+                            candleZoomBars = max(16, candleZoomBars - 8)
+                        }
                     }
-                }
-                .keyboardShortcut(.leftArrow, modifiers: [])
+                    .keyboardShortcut("+", modifiers: [])
 
-                Button("") {
-                    withAnimation(.easeInOut(duration: 0.15)) {
-                        model.switchToAdjacentSymbol(offset: 1)
+                    Button("") {
+                        withAnimation(.easeInOut(duration: 0.12)) {
+                            let total = max(32, model.symbolCandles.count)
+                            candleZoomBars = min(total, candleZoomBars + 8)
+                        }
                     }
-                }
-                .keyboardShortcut(.rightArrow, modifiers: [])
+                    .keyboardShortcut("-", modifiers: [])
 
-                Button("") {
-                    withAnimation(.easeInOut(duration: 0.15)) {
-                        model.switchToAdjacentSymbol(offset: -1)
+                    Button("") {
+                        withAnimation(.easeInOut(duration: 0.12)) {
+                            candleZoomBars = 48
+                        }
                     }
-                }
-                .keyboardShortcut("[", modifiers: [])
+                    .keyboardShortcut("0", modifiers: [])
 
-                Button("") {
-                    withAnimation(.easeInOut(duration: 0.15)) {
-                        model.switchToAdjacentSymbol(offset: 1)
+                    // Navigation Paging Shortcuts
+                    Button("") {
+                        withAnimation(.easeInOut(duration: 0.15)) {
+                            model.switchToAdjacentSymbol(offset: -1)
+                        }
                     }
+                    .keyboardShortcut(.leftArrow, modifiers: [])
+
+                    Button("") {
+                        withAnimation(.easeInOut(duration: 0.15)) {
+                            model.switchToAdjacentSymbol(offset: 1)
+                        }
+                    }
+                    .keyboardShortcut(.rightArrow, modifiers: [])
+
+                    Button("") {
+                        withAnimation(.easeInOut(duration: 0.15)) {
+                            model.switchToAdjacentSymbol(offset: -1)
+                        }
+                    }
+                    .keyboardShortcut("[", modifiers: [])
+
+                    Button("") {
+                        withAnimation(.easeInOut(duration: 0.15)) {
+                            model.switchToAdjacentSymbol(offset: 1)
+                        }
+                    }
+                    .keyboardShortcut("]", modifiers: [])
                 }
-                .keyboardShortcut("]", modifiers: [])
             }
             .opacity(0)
             .frame(width: 0, height: 0)
@@ -525,8 +558,8 @@ struct SymbolDetailView: View {
         let chartHeight: CGFloat = isChartExpanded ? 190 : 135
 
         return VStack(spacing: 5) {
-            // 1. Controls Toolbar: Left (Intervals) + Right (Tools)
-            HStack(spacing: 6) {
+            // 1. Controls Toolbar: Left (Intervals) + Center/Right (Zoom Stepper & Tools)
+            HStack(spacing: 5) {
                 // Interval Picker (15m, 1H, 4H, 1D)
                 HStack(spacing: 2) {
                     ForEach(CandleInterval.allCases) { inter in
@@ -537,7 +570,7 @@ struct SymbolDetailView: View {
                             Text(inter.title)
                                 .font(.system(size: 8.5, weight: model.candleInterval == inter ? .bold : .medium))
                                 .foregroundColor(model.candleInterval == inter ? Theme.text : Theme.dim)
-                                .padding(.horizontal, 5.5)
+                                .padding(.horizontal, 5)
                                 .padding(.vertical, 2)
                                 .background {
                                     if model.candleInterval == inter {
@@ -560,6 +593,60 @@ struct SymbolDetailView: View {
 
                 Spacer()
 
+                // Zoom Stepper Controls: [-] [48根] [+]
+                HStack(spacing: 1.5) {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.12)) {
+                            let total = max(32, model.symbolCandles.count)
+                            candleZoomBars = min(total, candleZoomBars + 12)
+                        }
+                    } label: {
+                        Image(systemName: "minus")
+                            .font(.system(size: 7, weight: .bold))
+                            .foregroundColor(Theme.sub)
+                            .frame(width: 17, height: 19)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("缩小图表 (查看更多历史K线，或按 -)")
+
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.12)) {
+                            if candleZoomBars <= 28 {
+                                candleZoomBars = 48
+                            } else if candleZoomBars <= 55 {
+                                candleZoomBars = min(96, max(32, model.symbolCandles.count))
+                            } else {
+                                candleZoomBars = 24
+                            }
+                        }
+                    } label: {
+                        Text("\(min(candleZoomBars, max(1, model.symbolCandles.count)))根")
+                            .font(.system(size: 8, weight: .semibold, design: .monospaced).monospacedDigit())
+                            .foregroundColor(Theme.text)
+                            .padding(.horizontal, 2.5)
+                            .frame(height: 19)
+                    }
+                    .buttonStyle(.plain)
+                    .help("点击循环切换范围 (24/48/96根)")
+
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.12)) {
+                            candleZoomBars = max(16, candleZoomBars - 12)
+                        }
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 7, weight: .bold))
+                            .foregroundColor(Theme.sub)
+                            .frame(width: 17, height: 19)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("放大图表 (放大细节，或按 +)")
+                }
+                .padding(.horizontal, 2)
+                .background(Capsule().fill(Theme.controlFill))
+
                 // Minimal Tools: Style, MA, Height
                 HStack(spacing: 3) {
                     // Chart Style (Candle vs Line)
@@ -571,7 +658,7 @@ struct SymbolDetailView: View {
                         Image(systemName: model.candleChartStyle.icon)
                             .font(.system(size: 8))
                             .foregroundColor(Theme.sub)
-                            .frame(width: 20, height: 20)
+                            .frame(width: 19, height: 19)
                             .background(Circle().fill(Theme.controlFill))
                     }
                     .buttonStyle(.plain)
@@ -586,7 +673,7 @@ struct SymbolDetailView: View {
                         Text("MA")
                             .font(.system(size: 8, weight: .bold))
                             .foregroundColor(showMA ? Theme.text : Theme.dim)
-                            .frame(width: 22, height: 20)
+                            .frame(width: 22, height: 19)
                             .background(Capsule().fill(showMA ? Theme.selectedFill : Theme.controlFill))
                     }
                     .buttonStyle(.plain)
@@ -601,7 +688,7 @@ struct SymbolDetailView: View {
                         Image(systemName: isChartExpanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
                             .font(.system(size: 8))
                             .foregroundColor(isChartExpanded ? Theme.text : Theme.dim)
-                            .frame(width: 20, height: 20)
+                            .frame(width: 19, height: 19)
                             .background(Circle().fill(isChartExpanded ? Theme.selectedFill : Theme.controlFill))
                     }
                     .buttonStyle(.plain)
@@ -624,6 +711,17 @@ struct SymbolDetailView: View {
                                          stopLossPrice: stopLossPrice,
                                          hoveredCandle: $hoveredCandle)
                         .frame(height: chartHeight)
+                        .gesture(
+                            MagnificationGesture()
+                                .onChanged { scale in
+                                    if scale > 1.05 {
+                                        candleZoomBars = max(16, candleZoomBars - 1)
+                                    } else if scale < 0.95 {
+                                        let total = max(32, model.symbolCandles.count)
+                                        candleZoomBars = min(total, candleZoomBars + 1)
+                                    }
+                                }
+                        )
                 } else {
                     let closes = visibleCandles.map(\.close)
                     SymbolKLinePlot(prices: closes,
@@ -1749,23 +1847,52 @@ struct CandlestickChartView: View {
     let stopLossPrice: Double?
     @Binding var hoveredCandle: CandleBar?
 
+    private func computeBounds() -> (paddedMin: Double, paddedMax: Double, totalRange: Double, cMin: Double, cMax: Double, ma7: [Double?], ma25: [Double?]) {
+        let ma7 = showMA ? CandleBar.computeSMA(candles: candles, period: 7) : []
+        let ma25 = showMA ? CandleBar.computeSMA(candles: candles, period: 25) : []
+
+        let candleHighs = candles.map(\.high)
+        let candleLows = candles.map(\.low)
+        let cMin = candleLows.min() ?? 0
+        let cMax = candleHighs.max() ?? 1
+
+        var boundsMin = cMin
+        var boundsMax = cMax
+
+        if showMA {
+            for val in (ma7 + ma25).compactMap({ $0 }) {
+                if val > 0 {
+                    boundsMin = min(boundsMin, val)
+                    boundsMax = max(boundsMax, val)
+                }
+            }
+        }
+
+        // Comfortable proportional padding
+        let cRange = max(0.000001, boundsMax - boundsMin)
+        let pad = cRange * 0.08
+        let paddedMin = max(0, boundsMin - pad)
+        let paddedMax = boundsMax + pad * 1.15
+        let totalRange = max(0.000001, paddedMax - paddedMin)
+        return (paddedMin, paddedMax, totalRange, cMin, cMax, ma7, ma25)
+    }
+
     var body: some View {
+        let bounds = computeBounds()
+        let paddedMin = bounds.paddedMin
+        let paddedMax = bounds.paddedMax
+        let totalRange = bounds.totalRange
+        let cMin = bounds.cMin
+        let cMax = bounds.cMax
+        let ma7Values = bounds.ma7
+        let ma25Values = bounds.ma25
+
         GeometryReader { geo in
             let w = geo.size.width
             let h = geo.size.height
 
-            // 1. Auto-scale strictly from visible candle price action
-            let candleHighs = candles.map(\.high)
-            let candleLows = candles.map(\.low)
-            let cMin = candleLows.min() ?? 0
-            let cMax = candleHighs.max() ?? 1
-            let cRange = max(0.000001, cMax - cMin)
-            let paddedMin = max(0, cMin - cRange * 0.10)
-            let paddedMax = cMax + cRange * 0.14
-            let totalRange = paddedMax - paddedMin
-
-            let priceAreaHeight = h * 0.76
-            let volAreaHeight = h * 0.20
+            let priceAreaHeight = h * 0.77
+            let volAreaHeight = h * 0.19
 
             let maxVol = candles.map(\.volume).max() ?? 1
             let safeMaxVol = maxVol > 0 ? maxVol : 1
@@ -1776,19 +1903,21 @@ struct CandlestickChartView: View {
 
             let count = candles.count
             let spacing = chartPlotWidth / CGFloat(max(1, count))
-            let barWidth = max(2.5, spacing * 0.68)
-
-            let ma7Values = showMA ? CandleBar.computeSMA(candles: candles, period: 7) : []
-            let ma25Values = showMA ? CandleBar.computeSMA(candles: candles, period: 25) : []
+            let barWidth = max(2.0, min(14.0, spacing * 0.72))
+            let wickWidth: CGFloat = max(1.0, min(1.8, barWidth * 0.16))
 
             ZStack(alignment: .topLeading) {
-                // Group 1: Background grid & separator
+                // Group 1: Background grid & reference price levels (4 clean levels)
                 Group {
-                    // Background subtle horizontal price grid lines (3 levels: High, Mid, Low)
-                    let midPrice = (paddedMax + paddedMin) / 2.0
+                    let curY: CGFloat? = {
+                        guard let last = candles.last else { return nil }
+                        return priceAreaHeight - CGFloat((last.close - paddedMin) / totalRange) * priceAreaHeight
+                    }()
+
                     let gridLevels: [(price: Double, yRatio: CGFloat)] = [
                         (paddedMax, 0.06),
-                        (midPrice, 0.50),
+                        (paddedMin + totalRange * 0.66, 0.36),
+                        (paddedMin + totalRange * 0.33, 0.67),
                         (paddedMin, 0.94)
                     ]
 
@@ -1800,18 +1929,21 @@ struct CandlestickChartView: View {
                         }
                         .stroke(Theme.controlStroke.opacity(0.25), style: StrokeStyle(lineWidth: 0.5, dash: [4, 4]))
 
-                        Text(Fmt.price(level.price))
-                            .font(.system(size: 6.5, design: .monospaced).monospacedDigit())
-                            .foregroundColor(Theme.dim.opacity(0.75))
-                            .position(x: labelX, y: max(5, min(priceAreaHeight - 5, y)))
+                        let isNearCursor = (curY != nil) && abs(y - curY!) < 11
+                        if !isNearCursor {
+                            Text(Fmt.price(level.price))
+                                .font(.system(size: 6.5, design: .monospaced).monospacedDigit())
+                                .foregroundColor(Theme.dim.opacity(0.70))
+                                .position(x: labelX, y: max(5, min(priceAreaHeight - 5, y)))
+                        }
                     }
 
-                    // Background separation line between price area and volume area
+                    // Separation line between price area and volume area
                     Path { p in
-                        p.move(to: CGPoint(x: 0, y: priceAreaHeight + 2))
-                        p.addLine(to: CGPoint(x: chartPlotWidth, y: priceAreaHeight + 2))
+                        p.move(to: CGPoint(x: 0, y: priceAreaHeight + 1.5))
+                        p.addLine(to: CGPoint(x: chartPlotWidth, y: priceAreaHeight + 1.5))
                     }
-                    .stroke(Theme.controlStroke.opacity(0.4), lineWidth: 0.5)
+                    .stroke(Theme.controlStroke.opacity(0.35), lineWidth: 0.5)
                 }
 
                 // Group 2: Key Price Baselines (Entry, Liq, TP, SL)
@@ -1841,7 +1973,7 @@ struct CandlestickChartView: View {
                         )
                         .position(x: labelX, y: max(6, min(priceAreaHeight - 6, y)))
                     } else if entryPrice > paddedMax {
-                        // Pinned at top edge: entry price is above current visible candle range
+                        // Pinned at top edge
                         HStack(spacing: 1.5) {
                             Image(systemName: "arrow.up")
                                 .font(.system(size: 5.5, weight: .bold))
@@ -1980,7 +2112,7 @@ struct CandlestickChartView: View {
                     }
                 }
 
-                // Group 3: Candlesticks & MAs
+                // Group 3: Candlesticks & MAs & Live Price Pointer
                 Group {
                     // Candlestick bars & Volume bars
                     ForEach(Array(candles.enumerated()), id: \.element.id) { idx, candle in
@@ -2002,10 +2134,10 @@ struct CandlestickChartView: View {
                             p.move(to: CGPoint(x: cx, y: highY))
                             p.addLine(to: CGPoint(x: cx, y: lowY))
                         }
-                        .stroke(color, lineWidth: 1.0)
+                        .stroke(color, lineWidth: wickWidth)
 
                         // Body Rectangle
-                        RoundedRectangle(cornerRadius: 1)
+                        RoundedRectangle(cornerRadius: max(0.5, min(1.8, barWidth * 0.12)))
                             .fill(color)
                             .frame(width: barWidth, height: bodyHeight)
                             .position(x: cx, y: bodyTop + bodyHeight / 2)
@@ -2013,7 +2145,7 @@ struct CandlestickChartView: View {
                         // Volume Bar (at bottom)
                         let vHeight = max(1.5, CGFloat(candle.volume / safeMaxVol) * volAreaHeight)
                         RoundedRectangle(cornerRadius: 0.5)
-                            .fill(color.opacity(0.38))
+                            .fill(color.opacity(0.35))
                             .frame(width: barWidth, height: vHeight)
                             .position(x: cx, y: h - vHeight / 2)
                     }
@@ -2055,11 +2187,39 @@ struct CandlestickChartView: View {
                         }
                         .stroke(Color(hex: 0xfbbf24), style: StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round))
                     }
+
+                    // Live Market Price Pointer & Axis Badge (TradingView Style)
+                    if let lastCandle = candles.last {
+                        let lastClose = lastCandle.close
+                        let lastY = priceAreaHeight - CGFloat((lastClose - paddedMin) / totalRange) * priceAreaHeight
+                        let isUp = lastCandle.isUp
+                        let cursorColor = isUp ? Theme.green : Theme.red
+
+                        // Dashed Pointer Line from last candle to axis
+                        Path { p in
+                            p.move(to: CGPoint(x: max(0, chartPlotWidth - 25), y: lastY))
+                            p.addLine(to: CGPoint(x: chartPlotWidth, y: lastY))
+                        }
+                        .stroke(cursorColor.opacity(0.6), style: StrokeStyle(lineWidth: 0.8, dash: [3, 2]))
+
+                        // Solid Price Badge on Right Axis
+                        Text(Fmt.price(lastClose))
+                            .font(.system(size: 7, weight: .bold, design: .monospaced).monospacedDigit())
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 3)
+                            .frame(height: 13)
+                            .background(
+                                RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                                    .fill(cursorColor)
+                                    .shadow(color: cursorColor.opacity(0.25), radius: 1, y: 0.5)
+                            )
+                            .position(x: labelX, y: max(7, min(priceAreaHeight - 7, lastY)))
+                    }
                 }
 
-                // Group 4: High / Low Peak Badges & Crosshair Cursor
+                // Group 4: High / Low Peak Labels & Crosshair Cursor
                 Group {
-                    // High / Low Peak Labels (Clean, minimal typography without clunky gray pills)
+                    // High / Low Peak Labels
                     if let maxIdx = candles.firstIndex(where: { $0.high == cMax }),
                        let minIdx = candles.firstIndex(where: { $0.low == cMin }) {
                         let highX = CGFloat(maxIdx) * spacing + spacing / 2

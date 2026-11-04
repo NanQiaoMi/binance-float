@@ -884,9 +884,9 @@ final class AppModel: ObservableObject {
             do {
                 let bars: [CandleBar]
                 if self.settings.exchange == .binance {
-                    bars = try await self.binanceAPI.fetchCandles(symbol: symbol, interval: inter, limit: 32, testnet: self.settings.testnet)
+                    bars = try await self.binanceAPI.fetchCandles(symbol: symbol, interval: inter, limit: 100, testnet: self.settings.testnet)
                 } else {
-                    bars = try await self.okxAPI.fetchCandles(symbol: symbol, interval: inter, limit: 32, testnet: self.settings.testnet)
+                    bars = try await self.okxAPI.fetchCandles(symbol: symbol, interval: inter, limit: 100, testnet: self.settings.testnet)
                 }
                 guard !Task.isCancelled, self.selectedSymbol == symbol else { return }
                 self.symbolCandles = bars
