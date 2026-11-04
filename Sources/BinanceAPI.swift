@@ -168,7 +168,7 @@ final class BinanceAPI {
     }
 
     /// Fetches full OHLCV candlestick bars for a given symbol.
-    func fetchCandles(symbol: String, interval: CandleInterval, limit: Int = 100, testnet: Bool) async throws -> [CandleBar] {
+    func fetchCandles(symbol: String, interval: CandleInterval, limit: Int = 300, testnet: Bool) async throws -> [CandleBar] {
         guard var components = URLComponents(
             url: Self.baseURL(testnet: testnet).appendingPathComponent("/fapi/v1/klines"),
             resolvingAgainstBaseURL: false
@@ -206,12 +206,13 @@ final class BinanceAPI {
         }
     }
 
-    /// Fetches micro orderbook (Top 5 Bids and Asks) for a given symbol.
+    /// Fetches micro orderbook (Bids and Asks) for a given symbol.
     func fetchOrderBook(symbol: String, limit: Int = 5, testnet: Bool = false) async throws -> OrderBook {
         var comps = URLComponents(url: Self.baseURL(testnet: testnet).appendingPathComponent("/fapi/v1/depth"), resolvingAgainstBaseURL: false)
+        let validLimit = limit <= 5 ? 5 : (limit <= 10 ? 10 : 20)
         comps?.queryItems = [
             URLQueryItem(name: "symbol", value: symbol),
-            URLQueryItem(name: "limit", value: String(limit))
+            URLQueryItem(name: "limit", value: String(validLimit))
         ]
         guard let url = comps?.url else {
             throw BinanceAPIError(code: 0, status: 0, apiMessage: "无法构造深度 URL")
@@ -239,7 +240,7 @@ final class BinanceAPI {
             return (p, q)
         }
 
-        return OrderBook.build(symbol: symbol, rawBids: parsedBids, rawAsks: parsedAsks)
+        return OrderBook.build(symbol: symbol, rawBids: parsedBids, rawAsks: parsedAsks, depth: limit)
     }
 
     /// Fetches 24hr ticker and funding rate / index price for a given symbol.

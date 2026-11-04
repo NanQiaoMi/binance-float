@@ -57,6 +57,34 @@ final class AppModel: ObservableObject {
     @Published var symbolOrderBook: OrderBook? = nil
     @Published var isOrderBookLoading = false
 
+    @Published var candleFetchLimit: Int = {
+        let v = UserDefaults.standard.integer(forKey: "KlineDataVolumeLimit")
+        return v > 0 ? v : 300
+    }() {
+        didSet {
+            UserDefaults.standard.set(candleFetchLimit, forKey: "KlineDataVolumeLimit")
+            if let sym = selectedSymbol {
+                Task { @MainActor [weak self] in
+                    self?.fetchSymbolCandles(symbol: sym)
+                }
+            }
+        }
+    }
+
+    @Published var orderBookDepthLimit: Int = {
+        let v = UserDefaults.standard.integer(forKey: "OrderBookDepthLimit")
+        return v > 0 ? v : 5
+    }() {
+        didSet {
+            UserDefaults.standard.set(orderBookDepthLimit, forKey: "OrderBookDepthLimit")
+            if let sym = selectedSymbol {
+                Task { @MainActor [weak self] in
+                    self?.fetchSelectedOrderBook(symbol: sym)
+                }
+            }
+        }
+    }
+
     @Published var settings: AppSettings {
         didSet {
             guard started, oldValue != settings else { return }
@@ -874,8 +902,9 @@ final class AppModel: ObservableObject {
     }
 
     @MainActor
-    func fetchSymbolCandles(symbol: String, interval: CandleInterval? = nil) {
+    func fetchSymbolCandles(symbol: String, interval: CandleInterval? = nil, limit: Int? = nil) {
         let inter = interval ?? self.candleInterval
+        let reqLimit = limit ?? self.candleFetchLimit
         guard !symbol.isEmpty else { return }
         isCandlesLoading = symbolCandles.isEmpty
         candleTask?.cancel()
@@ -884,9 +913,9 @@ final class AppModel: ObservableObject {
             do {
                 let bars: [CandleBar]
                 if self.settings.exchange == .binance {
-                    bars = try await self.binanceAPI.fetchCandles(symbol: symbol, interval: inter, limit: 100, testnet: self.settings.testnet)
+                    bars = try await self.binanceAPI.fetchCandles(symbol: symbol, interval: inter, limit: reqLimit, testnet: self.settings.testnet)
                 } else {
-                    bars = try await self.okxAPI.fetchCandles(symbol: symbol, interval: inter, limit: 100, testnet: self.settings.testnet)
+                    bars = try await self.okxAPI.fetchCandles(symbol: symbol, interval: inter, limit: min(100, reqLimit), testnet: self.settings.testnet)
                 }
                 guard !Task.isCancelled, self.selectedSymbol == symbol else { return }
                 self.symbolCandles = bars
@@ -950,7 +979,8 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func fetchSelectedOrderBook(symbol: String) {
+    func fetchSelectedOrderBook(symbol: String, depth: Int? = nil) {
+        let reqDepth = depth ?? self.orderBookDepthLimit
         orderBookTask?.cancel()
         if symbolOrderBook == nil {
             isOrderBookLoading = true
@@ -960,9 +990,9 @@ final class AppModel: ObservableObject {
             do {
                 let ob: OrderBook
                 if self.settings.exchange == .okx {
-                    ob = try await self.okxAPI.fetchOrderBook(symbol: symbol, limit: 5, testnet: self.settings.testnet)
+                    ob = try await self.okxAPI.fetchOrderBook(symbol: symbol, limit: reqDepth, testnet: self.settings.testnet)
                 } else {
-                    ob = try await self.binanceAPI.fetchOrderBook(symbol: symbol, limit: 5, testnet: self.settings.testnet)
+                    ob = try await self.binanceAPI.fetchOrderBook(symbol: symbol, limit: reqDepth, testnet: self.settings.testnet)
                 }
                 guard !Task.isCancelled, self.selectedSymbol == symbol else { return }
                 self.symbolOrderBook = ob

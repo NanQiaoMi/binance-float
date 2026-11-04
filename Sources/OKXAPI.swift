@@ -248,7 +248,7 @@ final class OKXAPI {
             return (p, q)
         }
 
-        return OrderBook.build(symbol: symbol, rawBids: parsedBids, rawAsks: parsedAsks)
+        return OrderBook.build(symbol: symbol, rawBids: parsedBids, rawAsks: parsedAsks, depth: limit)
     }
 
     /// Fetches 24hr ticker and funding rate for a given OKX contract.
