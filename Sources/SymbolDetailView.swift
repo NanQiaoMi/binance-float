@@ -943,37 +943,14 @@ struct SymbolDetailView: View {
                 // When Quick Trading is enabled: Collapsible Drawer
                 if model.isTradingDrawerExpanded {
                     VStack(spacing: 6) {
-                        HStack {
-                            Text("快捷交易操作")
-                                .font(.system(size: 9, weight: .bold))
-                                .foregroundColor(Theme.sub)
-
-                            Spacer()
-
-                            Button {
-                                withAnimation(.easeInOut(duration: 0.18)) {
-                                    model.isTradingDrawerExpanded = false
-                                }
-                            } label: {
-                                HStack(spacing: 2) {
-                                    Text("收起").font(.system(size: 8)).foregroundColor(Theme.dim)
-                                    Image(systemName: "chevron.down").font(.system(size: 7.5, weight: .bold)).foregroundColor(Theme.dim)
-                                }
-                                .padding(.horizontal, 6)
-                                .frame(height: 18)
-                                .background(Capsule().fill(Theme.controlFill))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        .padding(.horizontal, 4)
-
                         tradingActionCard
 
                         HStack {
                             Spacer()
                             externalTerminalLink
+                            Spacer()
                         }
-                        .padding(.horizontal, 2)
+                        .padding(.top, 2)
                     }
                 } else {
                     HStack(spacing: 6) {
@@ -1032,34 +1009,61 @@ struct SymbolDetailView: View {
     // MARK: - Trading Action Card (快捷平仓与止盈止损控制台)
 
     private var tradingActionCard: some View {
-        VStack(spacing: 8) {
-            // Tab Switcher
-            HStack(spacing: 4) {
-                ForEach(TradeTab.allCases) { tab in
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.15)) {
-                            activeTradeTab = tab
-                        }
-                    } label: {
-                        Text(tab.rawValue)
-                            .font(.system(size: 9.5, weight: activeTradeTab == tab ? .bold : .medium))
-                            .foregroundColor(activeTradeTab == tab ? Theme.text : Theme.dim)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 22)
-                            .background {
-                                if activeTradeTab == tab {
-                                    RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                        .fill(Theme.selectedFill)
-                                        .shadow(color: Color.black.opacity(0.04), radius: 1, y: 1)
-                                }
+        VStack(spacing: 7) {
+            // 1. Integrated Header: Tab Switcher (Left) + Subtle Collapse Button (Right)
+            HStack(alignment: .center) {
+                // Segmented Tabs
+                HStack(spacing: 2) {
+                    ForEach(TradeTab.allCases) { tab in
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.15)) {
+                                activeTradeTab = tab
                             }
-                            .contentShape(Rectangle())
+                        } label: {
+                            Text(tab.rawValue)
+                                .font(.system(size: 9, weight: activeTradeTab == tab ? .bold : .medium))
+                                .foregroundColor(activeTradeTab == tab ? Theme.text : Theme.dim)
+                                .padding(.horizontal, 9)
+                                .frame(height: 20)
+                                .background {
+                                    if activeTradeTab == tab {
+                                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                            .fill(Theme.selectedFill)
+                                            .shadow(color: Color.black.opacity(0.04), radius: 1, y: 0.5)
+                                    }
+                                }
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
+                .padding(2)
+                .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Theme.controlFill))
+
+                Spacer()
+
+                // Integrated Collapse Button
+                Button {
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        model.isTradingDrawerExpanded = false
+                    }
+                } label: {
+                    HStack(spacing: 2.5) {
+                        Text("收起")
+                            .font(.system(size: 8))
+                            .foregroundColor(Theme.dim)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 7, weight: .bold))
+                            .foregroundColor(Theme.dim)
+                    }
+                    .padding(.horizontal, 6)
+                    .frame(height: 20)
+                    .background(Capsule().fill(Theme.controlFill.opacity(0.7)))
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .help("收起快捷交易控制台")
             }
-            .padding(2)
-            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Theme.controlFill))
 
             // Tab Content
             if let pos = position {
@@ -1120,24 +1124,16 @@ struct SymbolDetailView: View {
         let estPnL = pos.unrealizedPnL * (closePercent / 100.0)
         let isFullClose = closePercent >= 99.5
 
-        return VStack(spacing: 5) {
-            // Percentage Slider Header & Presets
-            VStack(spacing: 3) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("平仓比例")
-                        .font(.system(size: 8.5))
-                        .foregroundColor(Theme.dim)
+        return VStack(spacing: 6.5) {
+            // Row 1: Fused Header (Title + Quick Presets + Percentage Readout)
+            HStack(alignment: .center, spacing: 4) {
+                Text("平仓比例")
+                    .font(.system(size: 8.5, weight: .medium))
+                    .foregroundColor(Theme.dim)
 
-                    Spacer()
+                Spacer(minLength: 4)
 
-                    Text(isFullClose ? "100% (全平)" : "\(Int(closePercent))%")
-                        .font(.system(size: 10.5, weight: .bold, design: .monospaced).monospacedDigit())
-                        .foregroundColor(Theme.text)
-                }
-
-                ModernPercentageSlider(percentage: $closePercent)
-
-                HStack(spacing: 4) {
+                HStack(spacing: 3) {
                     ForEach([25.0, 50.0, 75.0, 100.0], id: \.self) { pct in
                         Button {
                             withAnimation(.easeInOut(duration: 0.12)) {
@@ -1148,17 +1144,17 @@ struct SymbolDetailView: View {
                             }
                         } label: {
                             Text(pct == 100.0 ? "全平" : "\(Int(pct))%")
-                                .font(.system(size: 8.5, weight: closePercent == pct ? .bold : .medium))
-                                .foregroundColor(closePercent == pct ? Theme.text : Theme.sub)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 18)
+                                .font(.system(size: 8, weight: closePercent == pct ? .bold : .medium))
+                                .foregroundColor(closePercent == pct ? Theme.text : Theme.dim)
+                                .padding(.horizontal, 6)
+                                .frame(height: 17)
                                 .background {
                                     if closePercent == pct {
                                         Capsule()
                                             .fill(Theme.selectedFill)
-                                            .overlay(Capsule().strokeBorder(Theme.controlStroke, lineWidth: 0.8))
+                                            .overlay(Capsule().strokeBorder(Theme.controlStroke, lineWidth: 0.6))
                                     } else {
-                                        Capsule().fill(Theme.controlFill)
+                                        Capsule().fill(Theme.controlFill.opacity(0.65))
                                     }
                                 }
                                 .contentShape(Capsule())
@@ -1166,33 +1162,53 @@ struct SymbolDetailView: View {
                         .buttonStyle(.plain)
                     }
                 }
+
+                Text(isFullClose ? "100%" : "\(Int(closePercent))%")
+                    .font(.system(size: 11, weight: .bold, design: .monospaced).monospacedDigit())
+                    .foregroundColor(isFullClose ? Theme.amber : Theme.text)
+                    .frame(minWidth: 32, alignment: .trailing)
             }
 
-            // Calculation Preview Row: Sleek integrated line
+            // Row 2: Tactile Slider directly below
+            ModernPercentageSlider(percentage: $closePercent)
+                .frame(height: 14)
+
+            // Row 3: Transparent Receipt Data Line (No Box, Pure Typography)
             HStack(spacing: 0) {
                 HStack(spacing: 2.5) {
-                    Text("平仓").font(.system(size: 7.5)).foregroundColor(Theme.dim)
-                    Text("\(Fmt.qty(closeQty))").font(.system(size: 8, weight: .semibold, design: .monospaced).monospacedDigit()).foregroundColor(Theme.text)
+                    Text("减仓").font(.system(size: 7.5)).foregroundColor(Theme.dim)
+                    Text(Fmt.qty(closeQty))
+                        .font(.system(size: 8, weight: .semibold, design: .monospaced).monospacedDigit())
+                        .foregroundColor(Theme.sub)
                 }
-                Spacer()
+
+                Text("·")
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundColor(Theme.dim.opacity(0.45))
+                    .padding(.horizontal, 5)
+
                 HStack(spacing: 2.5) {
                     Text("释放").font(.system(size: 7.5)).foregroundColor(Theme.dim)
-                    Text(model.settings.privacyMode ? "••••" : "$\(Fmt.money(freedMargin))").font(.system(size: 8, weight: .semibold, design: .monospaced).monospacedDigit()).foregroundColor(Theme.text)
+                    Text(model.settings.privacyMode ? "••••" : "$\(Fmt.money(freedMargin))")
+                        .font(.system(size: 8, weight: .semibold, design: .monospaced).monospacedDigit())
+                        .foregroundColor(Theme.sub)
                 }
-                Spacer()
+
+                Spacer(minLength: 4)
+
                 HStack(spacing: 2.5) {
-                    Text("预估盈亏").font(.system(size: 7.5)).foregroundColor(Theme.dim)
-                    Text(model.settings.privacyMode ? "••••" : "\(Fmt.money(estPnL, signed: true)) U")
+                    Text("预估").font(.system(size: 7.5)).foregroundColor(Theme.dim)
+                    Text(model.settings.privacyMode ? "••••" : "\(Fmt.money(estPnL, signed: true)) USDT")
                         .font(.system(size: 8, weight: .bold, design: .monospaced).monospacedDigit())
                         .foregroundColor(estPnL >= 0 ? Theme.green : Theme.red)
                 }
             }
-            .padding(.horizontal, 8)
-            .frame(height: 20)
-            .background(RoundedRectangle(cornerRadius: 4).fill(Theme.controlFill.opacity(0.45)))
+            .padding(.horizontal, 2)
+            .padding(.vertical, 1)
 
-            // Order Mode Switcher & Execution Button
+            // Row 4: Mode Switcher & Execution CTA
             HStack(spacing: 5) {
+                // Order Mode Switcher (市价 / 限价)
                 HStack(spacing: 1.5) {
                     ForEach(CloseMode.allCases) { mode in
                         Button {
@@ -1204,10 +1220,11 @@ struct SymbolDetailView: View {
                                 .font(.system(size: 8.5, weight: closeMode == mode ? .bold : .medium))
                                 .foregroundColor(closeMode == mode ? Theme.text : Theme.dim)
                                 .padding(.horizontal, 8)
-                                .frame(height: 24)
+                                .frame(height: 25)
                                 .background {
                                     if closeMode == mode {
                                         RoundedRectangle(cornerRadius: 4).fill(Theme.selectedFill)
+                                            .shadow(color: Color.black.opacity(0.04), radius: 1, y: 0.5)
                                     }
                                 }
                                 .contentShape(Rectangle())
@@ -1218,6 +1235,7 @@ struct SymbolDetailView: View {
                 .padding(1.5)
                 .background(RoundedRectangle(cornerRadius: 5).fill(Theme.controlFill))
 
+                // Primary Action Button
                 Button {
                     if isFullClose && !confirmCloseAll {
                         withAnimation(.easeInOut(duration: 0.15)) {
@@ -1233,20 +1251,20 @@ struct SymbolDetailView: View {
                         executeClose(pos: pos, qty: isFullClose ? pos.quantity : closeQty)
                     }
                 } label: {
-                    HStack(spacing: 3) {
+                    HStack(spacing: 3.5) {
                         if isSubmittingTrade {
                             ProgressView().controlSize(.small).scaleEffect(0.55)
                         }
                         Text(confirmCloseAll
-                             ? "确认市价全平？再次点击"
+                             ? "确认全平？再次点击执行"
                              : (isFullClose ? "市价全平 (100%)" : "\(closeMode.rawValue)平仓 \(Int(closePercent))%"))
                             .font(.system(size: 9.5, weight: .bold))
                     }
                     .foregroundColor(.white)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 25)
+                    .frame(height: 27)
                     .background(
-                        RoundedRectangle(cornerRadius: 5)
+                        RoundedRectangle(cornerRadius: 5.5, style: .continuous)
                             .fill(confirmCloseAll ? Theme.red : Color.accentColor)
                     )
                     .contentShape(Rectangle())
@@ -1403,7 +1421,7 @@ struct SymbolDetailView: View {
                         Text("下达止盈止损条件单")
                             .font(.system(size: 9.5, weight: .bold))
                     }
-                    .foregroundColor(.white)
+                    .foregroundColor((takeProfitPrice != nil || stopLossPrice != nil) ? .white : Theme.dim)
                     .frame(maxWidth: .infinity)
                     .frame(height: 25)
                     .background(
@@ -1667,28 +1685,28 @@ struct ModernPercentageSlider: View {
             let w = geo.size.width
             let h = geo.size.height
             let progress = max(0.01, min(1.0, CGFloat(percentage / 100.0)))
-            let knobSize: CGFloat = 13
+            let knobSize: CGFloat = 12
             let knobX = progress * (w - knobSize) + knobSize / 2
 
             ZStack(alignment: .leading) {
                 // Background Track
                 Capsule()
                     .fill(Theme.controlFill)
-                    .frame(height: 5)
+                    .frame(height: 4)
 
                 // Filled Active Track (Unified Accent)
                 Capsule()
                     .fill(Color.accentColor)
-                    .frame(width: max(5, progress * w), height: 5)
+                    .frame(width: max(4, progress * w), height: 4)
 
                 // Tactile Knob
                 Circle()
                     .fill(Color.white)
                     .frame(width: knobSize, height: knobSize)
-                    .shadow(color: Color.black.opacity(0.20), radius: 1.5, x: 0, y: 1)
+                    .shadow(color: Color.black.opacity(0.18), radius: 1.5, x: 0, y: 0.8)
                     .overlay(
                         Circle()
-                            .strokeBorder(Theme.cardBorder, lineWidth: 0.8)
+                            .strokeBorder(Theme.cardBorder, lineWidth: 0.7)
                     )
                     .position(x: knobX, y: h / 2)
             }
@@ -1702,7 +1720,7 @@ struct ModernPercentageSlider: View {
                     }
             )
         }
-        .frame(height: 16)
+        .frame(height: 14)
     }
 }
 
