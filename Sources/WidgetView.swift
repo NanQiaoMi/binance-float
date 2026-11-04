@@ -15,7 +15,7 @@ enum WidgetMetrics {
     static let compactHeight: CGFloat = 64
     static let chartHeight: CGFloat = 196
     static let bannerHeight: CGFloat = 44
-    static let detailHeight: CGFloat = 875
+    static let detailHeight: CGFloat = 765
 
     static func contentHeight(count: Int, hasError: Bool, compact: Bool) -> CGFloat {
         if compact { return compactHeight }
@@ -752,7 +752,7 @@ struct ExpandedWidgetView: View {
                     .font(.system(size: 11))
                     .foregroundColor(Theme.sub)
             } else if !hasCredentials {
-                Image(systemName: "key.slash")
+                Image(systemName: "key.fill")
                     .font(.system(size: 15))
                     .foregroundColor(Theme.dim)
                 VStack(alignment: .leading, spacing: 2) {
