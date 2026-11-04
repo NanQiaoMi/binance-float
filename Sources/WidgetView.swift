@@ -15,7 +15,10 @@ enum WidgetMetrics {
     static let compactHeight: CGFloat = 64
     static let chartHeight: CGFloat = 196
     static let bannerHeight: CGFloat = 44
-    static let detailHeight: CGFloat = 765
+    static var detailHeight: CGFloat { 600 }
+    static func detailHeight(showTrading: Bool) -> CGFloat {
+        showTrading ? 770 : 600
+    }
 
     static func contentHeight(count: Int, hasError: Bool, compact: Bool) -> CGFloat {
         if compact { return compactHeight }

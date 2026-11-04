@@ -53,6 +53,7 @@ final class AppModel: ObservableObject {
     @Published var isCandlesLoading = false
     @Published var candleInterval: CandleInterval = .m15
     @Published var candleChartStyle: CandleChartStyle = .candle
+    @Published var isTradingDrawerExpanded: Bool = false
     @Published var symbolOrderBook: OrderBook? = nil
     @Published var isOrderBookLoading = false
 
