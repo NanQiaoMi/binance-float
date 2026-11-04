@@ -166,7 +166,7 @@ final class OKXAPI {
     }
 
     /// Fetches full OHLCV candlestick bars for a given OKX contract.
-    func fetchCandles(symbol: String, interval: CandleInterval, limit: Int = 32, testnet: Bool) async throws -> [CandleBar] {
+    func fetchCandles(symbol: String, interval: CandleInterval, limit: Int = 100, testnet: Bool) async throws -> [CandleBar] {
         var instId = symbol
         if !instId.contains("-") {
             if instId.hasSuffix("USDT") {

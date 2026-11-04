@@ -168,7 +168,7 @@ final class BinanceAPI {
     }
 
     /// Fetches full OHLCV candlestick bars for a given symbol.
-    func fetchCandles(symbol: String, interval: CandleInterval, limit: Int = 32, testnet: Bool) async throws -> [CandleBar] {
+    func fetchCandles(symbol: String, interval: CandleInterval, limit: Int = 100, testnet: Bool) async throws -> [CandleBar] {
         guard var components = URLComponents(
             url: Self.baseURL(testnet: testnet).appendingPathComponent("/fapi/v1/klines"),
             resolvingAgainstBaseURL: false
