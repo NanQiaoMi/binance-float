@@ -29,7 +29,7 @@ struct SymbolDetailView: View {
     @State private var hoveredCandle: CandleBar? = nil
     @State private var pulseWarning: Bool = false
     @AppStorage("KlineVisibleZoomBars") private var candleZoomBars: Int = 48
-    @State private var showDataVolumePopover: Bool = false
+    @State private var isVolumeTrayExpanded: Bool = (ProcessInfo.processInfo.environment["BNF_VOLUME_TRAY"] == "1")
     @State private var isChartExpanded: Bool = false
     @State private var middleTab: MiddleTab = (ProcessInfo.processInfo.environment["BNF_MIDDLE_TAB"] == "orderbook") ? .orderbook : .risk
     @State private var showEnableTradingDialog: Bool = false
@@ -599,11 +599,11 @@ struct SymbolDetailView: View {
 
                 // Zoom Stepper Controls: [-] [48根 ▾] [+]
                 HStack(spacing: 1.5) {
+                    // Minus: Decrease visible bars (zoom in)
                     Button {
                         withAnimation(.easeInOut(duration: 0.12)) {
-                            let step = candleZoomBars < 50 ? 8 : (candleZoomBars < 120 ? 16 : 32)
-                            let total = max(32, model.symbolCandles.count)
-                            candleZoomBars = min(total, candleZoomBars + step)
+                            let step = candleZoomBars <= 40 ? 8 : (candleZoomBars <= 100 ? 16 : 32)
+                            candleZoomBars = max(16, candleZoomBars - step)
                         }
                     } label: {
                         Image(systemName: "minus")
@@ -613,32 +613,38 @@ struct SymbolDetailView: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .help("缩小图表 (查看更多历史K线，或按 -)")
+                    .help("减少K线根数 (放大细节)")
 
+                    // Center: Data Volume Badge & Tray Toggle
                     Button {
-                        showDataVolumePopover.toggle()
+                        withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
+                            isVolumeTrayExpanded.toggle()
+                        }
                     } label: {
-                        HStack(spacing: 1.5) {
+                        HStack(spacing: 2) {
                             Text("\(min(candleZoomBars, max(1, model.symbolCandles.count)))根")
                                 .font(.system(size: 8, weight: .semibold, design: .monospaced).monospacedDigit())
-                                .foregroundColor(Theme.text)
-                            Image(systemName: "chevron.down")
+                                .foregroundColor(isVolumeTrayExpanded ? Theme.blue : Theme.text)
+                            Image(systemName: isVolumeTrayExpanded ? "chevron.up" : "chevron.down")
                                 .font(.system(size: 5.5, weight: .bold))
-                                .foregroundColor(Theme.dim)
+                                .foregroundColor(isVolumeTrayExpanded ? Theme.blue : Theme.dim)
                         }
-                        .padding(.horizontal, 2.5)
+                        .padding(.horizontal, 3.5)
                         .frame(height: 19)
+                        .background(
+                            isVolumeTrayExpanded ? Capsule().fill(Theme.blue.opacity(0.12)) : Capsule().fill(Color.clear)
+                        )
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .popover(isPresented: $showDataVolumePopover, arrowEdge: .bottom) {
-                        dataVolumePopoverContent
-                    }
-                    .help("点击调整数据量与显示范围 (可精细滑动或设置获取深度)")
+                    .help("点击展开/收起数据量调节面板 (预设档位、滑动条与历史拉取量)")
 
+                    // Plus: Increase visible bars (zoom out)
                     Button {
                         withAnimation(.easeInOut(duration: 0.12)) {
-                            let step = candleZoomBars <= 50 ? 8 : (candleZoomBars <= 120 ? 16 : 32)
-                            candleZoomBars = max(16, candleZoomBars - step)
+                            let step = candleZoomBars < 40 ? 8 : (candleZoomBars < 100 ? 16 : 32)
+                            let total = max(32, model.symbolCandles.count)
+                            candleZoomBars = min(total, candleZoomBars + step)
                         }
                     } label: {
                         Image(systemName: "plus")
@@ -648,7 +654,7 @@ struct SymbolDetailView: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .help("放大图表 (放大细节，或按 +)")
+                    .help("增加K线根数 (查看更多历史)")
                 }
                 .padding(.horizontal, 2)
                 .background(Capsule().fill(Theme.controlFill))
@@ -696,10 +702,17 @@ struct SymbolDetailView: View {
                             .foregroundColor(isChartExpanded ? Theme.text : Theme.dim)
                             .frame(width: 19, height: 19)
                             .background(Circle().fill(isChartExpanded ? Theme.selectedFill : Theme.controlFill))
+                            .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
                     .help(isChartExpanded ? "还原默认高度 (135pt)" : "放大图表高度 (190pt)")
                 }
+            }
+
+            // Inline Data Volume Tray (Unfolds inside card right below toolbar)
+            if isVolumeTrayExpanded {
+                dataVolumeTrayContent
+                    .transition(.move(edge: .top).combined(with: .opacity))
             }
 
             // 2. Crosshair Inspector HUD
@@ -762,151 +775,126 @@ struct SymbolDetailView: View {
         )
     }
 
-    // MARK: - Data Volume & Scope Popover View
+    // MARK: - In-Card Data Volume Tray View
 
-    private var dataVolumePopoverContent: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            // Header
-            HStack {
-                Text("K线数据量与显示范围")
-                    .font(.system(size: 10.5, weight: .bold))
-                    .foregroundColor(Theme.text)
-                Spacer()
-                Text("已载入 \(model.symbolCandles.count) 根")
-                    .font(.system(size: 8.5, design: .monospaced).monospacedDigit())
+    private var dataVolumeTrayContent: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            // Row 1: Quick Presets (24, 48, 96, 160, 300, 全部)
+            HStack(spacing: 3) {
+                Text("可视")
+                    .font(.system(size: 8, weight: .bold))
                     .foregroundColor(Theme.dim)
-            }
+                    .frame(width: 22, alignment: .leading)
 
-            Divider()
-
-            // 1. Display Range (可视蜡烛数量)
-            VStack(alignment: .leading, spacing: 5) {
-                HStack {
-                    Text("当前显示根数")
-                        .font(.system(size: 9.5, weight: .semibold))
-                        .foregroundColor(Theme.sub)
-                    Spacer()
-                    Text("\(min(candleZoomBars, max(1, model.symbolCandles.count))) 根")
-                        .font(.system(size: 9.5, weight: .bold, design: .monospaced).monospacedDigit())
-                        .foregroundColor(Theme.blue)
-                }
-
-                // Quick Presets (24/48/96/160/300/全部)
                 let presets: [(label: String, count: Int)] = [
-                    ("24 细节", 24),
-                    ("48 经典", 48),
-                    ("96 波段", 96),
-                    ("160 中期", 160),
-                    ("300 全局", 300),
+                    ("24", 24),
+                    ("48", 48),
+                    ("96", 96),
+                    ("160", 160),
+                    ("300", 300),
                     ("全部", max(32, model.symbolCandles.count))
                 ]
 
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 4) {
-                    ForEach(presets, id: \.label) { p in
-                        let isSelected = (candleZoomBars == p.count) || (p.label == "全部" && candleZoomBars >= model.symbolCandles.count)
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.12)) {
-                                candleZoomBars = min(p.count, max(16, model.symbolCandles.count))
-                            }
-                        } label: {
-                            Text(p.label)
-                                .font(.system(size: 8.5, weight: isSelected ? .bold : .regular))
-                                .foregroundColor(isSelected ? Theme.blue : Theme.text)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 20)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 3.5, style: .continuous)
-                                        .fill(isSelected ? Theme.blue.opacity(0.15) : Theme.controlFill)
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 3.5, style: .continuous)
-                                        .strokeBorder(isSelected ? Theme.blue.opacity(0.4) : Color.clear, lineWidth: 0.8)
-                                )
+                ForEach(presets, id: \.label) { p in
+                    let isSelected = (candleZoomBars == p.count) || (p.label == "全部" && candleZoomBars >= model.symbolCandles.count)
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.12)) {
+                            candleZoomBars = min(p.count, max(16, model.symbolCandles.count))
                         }
-                        .buttonStyle(.plain)
+                    } label: {
+                        Text(p.label)
+                            .font(.system(size: 8, weight: isSelected ? .bold : .medium, design: .monospaced).monospacedDigit())
+                            .foregroundColor(isSelected ? Theme.blue : Theme.text)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 19)
+                            .background(
+                                RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+                                    .fill(isSelected ? Theme.blue.opacity(0.14) : Theme.controlFill)
+                            )
+                            .contentShape(Rectangle())
                     }
-                }
-
-                // Fine-tuning Slider
-                HStack(spacing: 5) {
-                    Text("16")
-                        .font(.system(size: 7.5, design: .monospaced))
-                        .foregroundColor(Theme.dim)
-                    Slider(
-                        value: Binding<Double>(
-                            get: { Double(min(candleZoomBars, max(16, model.symbolCandles.count))) },
-                            set: { candleZoomBars = Int($0) }
-                        ),
-                        in: 16...Double(max(32, model.symbolCandles.count)),
-                        step: 1
-                    )
-                    .controlSize(.mini)
-                    Text("\(model.symbolCandles.count)")
-                        .font(.system(size: 7.5, design: .monospaced))
-                        .foregroundColor(Theme.dim)
+                    .buttonStyle(.plain)
                 }
             }
 
-            Divider()
+            // Row 2: Precision Slider
+            HStack(spacing: 5) {
+                Text("微调")
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundColor(Theme.dim)
+                    .frame(width: 22, alignment: .leading)
 
-            // 2. Fetch Data Limit (历史获取深度)
-            VStack(alignment: .leading, spacing: 5) {
-                HStack {
-                    Text("历史获取深度")
-                        .font(.system(size: 9.5, weight: .semibold))
-                        .foregroundColor(Theme.sub)
-                    Spacer()
-                    if model.isCandlesLoading {
-                        ProgressView()
-                            .controlSize(.small)
-                            .scaleEffect(0.5)
-                    } else {
-                        Text("单次API拉取量")
-                            .font(.system(size: 8))
-                            .foregroundColor(Theme.dim)
-                    }
-                }
+                Text("16")
+                    .font(.system(size: 7.5, design: .monospaced).monospacedDigit())
+                    .foregroundColor(Theme.dim)
+
+                Slider(
+                    value: Binding<Double>(
+                        get: { Double(min(candleZoomBars, max(16, model.symbolCandles.count))) },
+                        set: { candleZoomBars = Int($0) }
+                    ),
+                    in: 16...Double(max(32, model.symbolCandles.count)),
+                    step: 1
+                )
+                .controlSize(.mini)
+
+                Text("\(model.symbolCandles.count)")
+                    .font(.system(size: 7.5, design: .monospaced).monospacedDigit())
+                    .foregroundColor(Theme.dim)
+
+                Text("\(min(candleZoomBars, max(1, model.symbolCandles.count)))根")
+                    .font(.system(size: 8, weight: .bold, design: .monospaced).monospacedDigit())
+                    .foregroundColor(Theme.blue)
+                    .frame(width: 32, alignment: .trailing)
+            }
+
+            // Row 3: Fetch Data Depth
+            HStack(spacing: 3) {
+                Text("拉取")
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundColor(Theme.dim)
+                    .frame(width: 22, alignment: .leading)
 
                 let fetchLimits = [100, 300, 500, 1000]
-                HStack(spacing: 4) {
-                    ForEach(fetchLimits, id: \.self) { lim in
-                        let isSelected = (model.candleFetchLimit == lim)
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.15)) {
-                                model.candleFetchLimit = lim
-                            }
-                        } label: {
-                            Text("\(lim)根")
-                                .font(.system(size: 8.5, weight: isSelected ? .bold : .regular, design: .monospaced))
-                                .foregroundColor(isSelected ? Theme.blue : Theme.text)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 20)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 3.5, style: .continuous)
-                                        .fill(isSelected ? Theme.blue.opacity(0.15) : Theme.controlFill)
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 3.5, style: .continuous)
-                                        .strokeBorder(isSelected ? Theme.blue.opacity(0.4) : Color.clear, lineWidth: 0.8)
-                                )
+                ForEach(fetchLimits, id: \.self) { lim in
+                    let isSelected = (model.candleFetchLimit == lim)
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.15)) {
+                            model.candleFetchLimit = lim
                         }
-                        .buttonStyle(.plain)
+                    } label: {
+                        Text("\(lim)根")
+                            .font(.system(size: 8, weight: isSelected ? .bold : .medium, design: .monospaced).monospacedDigit())
+                            .foregroundColor(isSelected ? Theme.blue : Theme.text)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 19)
+                            .background(
+                                RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+                                    .fill(isSelected ? Theme.blue.opacity(0.14) : Theme.controlFill)
+                            )
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                }
+
+                if model.isCandlesLoading {
+                    ProgressView()
+                        .controlSize(.small)
+                        .scaleEffect(0.5)
+                        .frame(width: 14)
                 }
             }
-
-            // Hint
-            HStack(spacing: 3) {
-                Image(systemName: "info.circle")
-                    .font(.system(size: 7.5))
-                Text("支持触控板双指缩放及快捷键 +/- 缩放，0 复位")
-                    .font(.system(size: 7.5))
-            }
-            .foregroundColor(Theme.dim)
-            .padding(.top, 1)
         }
-        .padding(10)
-        .frame(width: 215)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 5)
+        .background(
+            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                .fill(Color.black.opacity(0.025))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                .strokeBorder(Theme.cardBorder, lineWidth: 0.6)
+        )
     }
 
     // MARK: - Crosshair Inspector HUD
@@ -1062,6 +1050,7 @@ struct SymbolDetailView: View {
                                         .background(
                                             Capsule().fill(model.orderBookDepthLimit == d ? Theme.selectedFill : Color.clear)
                                         )
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
                             }
