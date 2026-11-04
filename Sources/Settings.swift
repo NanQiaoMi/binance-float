@@ -24,11 +24,13 @@ struct AppSettings: Codable, Equatable, Sendable {
     var enableSoundAlert: Bool = true
     var liquidationAlertThresholdPct: Double = 5.0
     var watchlistSymbols: [String] = ["BTCUSDT", "ETHUSDT", "SOLUSDT"]
+    var enableQuickTrading: Bool = false
 
     enum CodingKeys: String, CodingKey {
         case exchange, refreshInterval, opacity, alwaysOnTop, privacyMode
         case testnet, launchAtLogin, proxyMode, proxyHost, proxyPort, compact
         case enableRiskAlerts, enableSoundAlert, liquidationAlertThresholdPct, watchlistSymbols
+        case enableQuickTrading
     }
 
     init(
@@ -46,7 +48,8 @@ struct AppSettings: Codable, Equatable, Sendable {
         enableRiskAlerts: Bool = true,
         enableSoundAlert: Bool = true,
         liquidationAlertThresholdPct: Double = 5.0,
-        watchlistSymbols: [String] = ["BTCUSDT", "ETHUSDT", "SOLUSDT"]
+        watchlistSymbols: [String] = ["BTCUSDT", "ETHUSDT", "SOLUSDT"],
+        enableQuickTrading: Bool = false
     ) {
         self.exchange = exchange
         self.refreshInterval = refreshInterval
@@ -63,6 +66,7 @@ struct AppSettings: Codable, Equatable, Sendable {
         self.enableSoundAlert = enableSoundAlert
         self.liquidationAlertThresholdPct = liquidationAlertThresholdPct
         self.watchlistSymbols = watchlistSymbols
+        self.enableQuickTrading = enableQuickTrading
     }
 
     init(from decoder: Decoder) throws {
@@ -82,6 +86,7 @@ struct AppSettings: Codable, Equatable, Sendable {
         enableSoundAlert = try container.decodeIfPresent(Bool.self, forKey: .enableSoundAlert) ?? true
         liquidationAlertThresholdPct = try container.decodeIfPresent(Double.self, forKey: .liquidationAlertThresholdPct) ?? 5.0
         watchlistSymbols = try container.decodeIfPresent([String].self, forKey: .watchlistSymbols) ?? ["BTCUSDT", "ETHUSDT", "SOLUSDT"]
+        enableQuickTrading = try container.decodeIfPresent(Bool.self, forKey: .enableQuickTrading) ?? false
     }
 
     static let refreshChoices: [Double] = [1, 2, 3, 5, 10, 30]

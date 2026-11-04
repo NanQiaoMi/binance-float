@@ -31,6 +31,7 @@ struct SettingsView: View {
                     }
                     Group {
                         riskAlertCard
+                        tradingCard
                         networkCard
                         credentialsCard
                         systemCard
@@ -451,6 +452,25 @@ struct SettingsView: View {
                         .font(.system(size: 9.5))
                         .foregroundColor(Theme.dim)
                 }
+            }
+        }
+    }
+
+    private var tradingCard: some View {
+        SettingsCard(title: "快捷交易与委托操作") {
+            VStack(alignment: .leading, spacing: 10) {
+                Toggle(isOn: $model.settings.enableQuickTrading) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("启用快捷平仓与止盈止损控制台")
+                            .font(.system(size: 11.5))
+                            .foregroundColor(Theme.text)
+                        Text("开启后可在持仓详情页底部呼出平仓滑块与止盈止损条件单面板；关闭时保持纯净看盘界面并防止误触")
+                            .font(.system(size: 9.5))
+                            .foregroundColor(Theme.dim)
+                    }
+                }
+                .toggleStyle(.switch)
+                .controlSize(.small)
             }
         }
     }

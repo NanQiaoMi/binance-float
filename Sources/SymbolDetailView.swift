@@ -31,6 +31,7 @@ struct SymbolDetailView: View {
     @State private var candleZoomBars: Int = 32
     @State private var isChartExpanded: Bool = false
     @State private var middleTab: MiddleTab = (ProcessInfo.processInfo.environment["BNF_MIDDLE_TAB"] == "risk") ? .risk : .orderbook
+    @State private var showEnableTradingDialog: Bool = false
 
     // Quick Trade & TP/SL States
     @State private var takeProfitPrice: Double? = nil
@@ -70,7 +71,7 @@ struct SymbolDetailView: View {
                     integratedHeroCard
                     chartCard
                     middleSectionCard
-                    tradingActionCard
+                    tradingSection
                 }
                 .padding(.horizontal, 14)
                 .padding(.top, 4)
@@ -142,7 +143,22 @@ struct SymbolDetailView: View {
             .opacity(0)
             .frame(width: 0, height: 0)
         }
+        .alert("开启快捷平仓控制台？", isPresented: $showEnableTradingDialog) {
+            Button("取消", role: .cancel) {}
+            Button("确认开启") {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    model.settings.enableQuickTrading = true
+                    model.isTradingDrawerExpanded = true
+                }
+            }
+        } message: {
+            Text("开启后可在详情页直接执行市价平仓、比例减仓与止盈止损条件单。请确保已了解杠杆交易风险。")
+        }
         .onAppear {
+            if ProcessInfo.processInfo.environment["BNF_EXPAND_TRADE"] == "1" {
+                model.settings.enableQuickTrading = true
+                model.isTradingDrawerExpanded = true
+            }
             withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
                 pulseWarning = true
             }
@@ -892,6 +908,127 @@ struct SymbolDetailView: View {
         )
     }
 
+    // MARK: - Trading Section (可独立开启/折叠的交易控制台)
+
+    private var tradingSection: some View {
+        VStack(spacing: 6) {
+            if !model.settings.enableQuickTrading {
+                // When Quick Trading is disabled: Clean, compact footer
+                HStack(spacing: 6) {
+                    Button {
+                        showEnableTradingDialog = true
+                    } label: {
+                        HStack(spacing: 3.5) {
+                            Image(systemName: "bolt")
+                                .font(.system(size: 8))
+                                .foregroundColor(Theme.sub)
+                            Text("开启快捷平仓")
+                                .font(.system(size: 8.5, weight: .medium))
+                                .foregroundColor(Theme.sub)
+                        }
+                        .padding(.horizontal, 8)
+                        .frame(height: 22)
+                        .background(Capsule().fill(Theme.controlFill))
+                    }
+                    .buttonStyle(.plain)
+                    .help("点击开启快捷平仓与止盈止损控制台")
+
+                    Spacer()
+
+                    externalTerminalLink
+                }
+                .padding(.horizontal, 2)
+                .padding(.top, 2)
+            } else {
+                // When Quick Trading is enabled: Collapsible Drawer
+                if model.isTradingDrawerExpanded {
+                    VStack(spacing: 6) {
+                        HStack {
+                            Text("快捷交易操作")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundColor(Theme.sub)
+
+                            Spacer()
+
+                            Button {
+                                withAnimation(.easeInOut(duration: 0.18)) {
+                                    model.isTradingDrawerExpanded = false
+                                }
+                            } label: {
+                                HStack(spacing: 2) {
+                                    Text("收起").font(.system(size: 8)).foregroundColor(Theme.dim)
+                                    Image(systemName: "chevron.down").font(.system(size: 7.5, weight: .bold)).foregroundColor(Theme.dim)
+                                }
+                                .padding(.horizontal, 6)
+                                .frame(height: 18)
+                                .background(Capsule().fill(Theme.controlFill))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.horizontal, 4)
+
+                        tradingActionCard
+
+                        HStack {
+                            Spacer()
+                            externalTerminalLink
+                        }
+                        .padding(.horizontal, 2)
+                    }
+                } else {
+                    HStack(spacing: 6) {
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.18)) {
+                                model.isTradingDrawerExpanded = true
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "bolt.fill")
+                                    .font(.system(size: 8))
+                                    .foregroundColor(Theme.amber)
+                                Text("快捷平仓 / 止盈止损")
+                                    .font(.system(size: 8.5, weight: .semibold))
+                                    .foregroundColor(Theme.text)
+                                Image(systemName: "chevron.up")
+                                    .font(.system(size: 7.5, weight: .bold))
+                                    .foregroundColor(Theme.dim)
+                            }
+                            .padding(.horizontal, 9)
+                            .frame(height: 22)
+                            .background(Capsule().fill(Theme.controlFill))
+                            .overlay(Capsule().strokeBorder(Theme.cardBorder, lineWidth: 0.6))
+                        }
+                        .buttonStyle(.plain)
+
+                        Spacer()
+
+                        externalTerminalLink
+                    }
+                    .padding(.horizontal, 2)
+                    .padding(.top, 2)
+                }
+            }
+        }
+    }
+
+    private var externalTerminalLink: some View {
+        Button {
+            if let pos = position {
+                openTradeURL(for: pos)
+            }
+        } label: {
+            HStack(spacing: 2.5) {
+                Text("在 \(model.settings.exchange.displayName) 打开完整交易终端")
+                    .font(.system(size: 8))
+                    .foregroundColor(Theme.dim)
+                Image(systemName: "arrow.up.forward.app")
+                    .font(.system(size: 7))
+                    .foregroundColor(Theme.dim)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
     // MARK: - Trading Action Card (快捷平仓与止盈止损控制台)
 
     private var tradingActionCard: some View {
@@ -965,24 +1102,6 @@ struct SymbolDetailView: View {
                         .fill((isTradeSuccess ? Theme.green : Theme.amber).opacity(0.12))
                 )
             }
-
-            // Bottom subtle external link
-            Button {
-                if let pos = position {
-                    openTradeURL(for: pos)
-                }
-            } label: {
-                HStack(spacing: 3) {
-                    Text("在 \(model.settings.exchange.displayName) 打开 \(displaySymbol) 完整交易终端")
-                        .font(.system(size: 8.5))
-                        .foregroundColor(Theme.dim)
-                    Image(systemName: "arrow.up.forward.app")
-                        .font(.system(size: 7.5))
-                        .foregroundColor(Theme.dim)
-                }
-            }
-            .buttonStyle(.plain)
-            .padding(.top, 1)
         }
         .padding(8)
         .background(
