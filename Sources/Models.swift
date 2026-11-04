@@ -297,9 +297,10 @@ struct OrderBook: Equatable {
 
     static func build(symbol: String,
                       rawBids: [(price: Double, quantity: Double)],
-                      rawAsks: [(price: Double, quantity: Double)]) -> OrderBook {
+                      rawAsks: [(price: Double, quantity: Double)],
+                      depth: Int = 5) -> OrderBook {
         // Sort bids descending by price (highest bid = Bid 1)
-        let sortedBids = rawBids.sorted { $0.price > $1.price }.prefix(5)
+        let sortedBids = rawBids.sorted { $0.price > $1.price }.prefix(depth)
         var bLevels: [OrderBookLevel] = []
         var bCum: Double = 0
         for item in sortedBids {
@@ -308,7 +309,7 @@ struct OrderBook: Equatable {
         }
 
         // Sort asks ascending by price (lowest ask = Ask 1)
-        let sortedAsks = rawAsks.sorted { $0.price < $1.price }.prefix(5)
+        let sortedAsks = rawAsks.sorted { $0.price < $1.price }.prefix(depth)
         var aLevels: [OrderBookLevel] = []
         var aCum: Double = 0
         for item in sortedAsks {
