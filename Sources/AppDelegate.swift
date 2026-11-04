@@ -70,6 +70,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.settingsController.show()
             }
         }
+
+        if let idx = CommandLine.arguments.firstIndex(of: "--snapshot"), idx + 1 < CommandLine.arguments.count {
+            let snapPath = CommandLine.arguments[idx + 1]
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4.0) { [weak self] in
+                guard let self else { exit(1) }
+                let ok = self.panelController.snapshot(to: snapPath)
+                print(ok ? "SNAPSHOT_SUCCESS: \(snapPath)" : "SNAPSHOT_FAILED")
+                exit(ok ? 0 : 1)
+            }
+        }
     }
 
     private func buildMainMenu() {

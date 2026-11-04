@@ -1052,6 +1052,110 @@ final class AppModel: ObservableObject {
         let nextIdx = (idx + offset % count + count) % count
         selectedSymbol = symbols[nextIdx]
     }
+
+    @MainActor
+    func closePosition(symbol: String, side: PositionSide, quantity: Double, isMarket: Bool) async -> (ok: Bool, message: String) {
+        guard let pair = currentPair ?? stored?.pair(for: settings.exchange, testnet: settings.testnet) else {
+            return (false, "未配置 API 密钥，无法发送平仓请求")
+        }
+
+        do {
+            if settings.exchange == .binance {
+                let orderSide = side == .long ? "SELL" : "BUY"
+                let orderType = isMarket ? "MARKET" : "LIMIT"
+                _ = try await binanceAPI.placeOrder(
+                    pair: pair,
+                    symbol: symbol,
+                    side: orderSide,
+                    type: orderType,
+                    quantity: quantity,
+                    reduceOnly: true,
+                    testnet: settings.testnet
+                )
+            } else {
+                let posSide = side == .long ? "long" : "short"
+                _ = try await okxAPI.closePosition(
+                    pair: pair,
+                    instId: symbol,
+                    mgnMode: "isolated",
+                    posSide: posSide
+                )
+            }
+            Task { await self.refresh(force: true) }
+            return (true, "平仓委托已成功提交！")
+        } catch {
+            let msg = error.localizedDescription
+            if msg.contains("401") || msg.contains("403") || msg.contains("-2015") || msg.contains("Permission") || msg.contains("权限") {
+                return (false, "当前 API 密钥为只读权限（需在交易所后台开启交易权限）。已为你提供一键跳转官方平仓。")
+            }
+            return (false, "平仓委托失败: \(msg)")
+        }
+    }
+
+    @MainActor
+    func setTPSL(symbol: String, position: Position, tpPrice: Double?, slPrice: Double?) async -> (ok: Bool, message: String) {
+        guard let pair = currentPair ?? stored?.pair(for: settings.exchange, testnet: settings.testnet) else {
+            return (false, "未配置 API 密钥，无法发送止盈止损委托")
+        }
+
+        var results: [String] = []
+        let orderSide = position.side == .long ? "SELL" : "BUY"
+
+        if let tp = tpPrice, tp > 0 {
+            do {
+                if settings.exchange == .binance {
+                    _ = try await binanceAPI.placeOrder(
+                        pair: pair,
+                        symbol: symbol,
+                        side: orderSide,
+                        type: "TAKE_PROFIT_MARKET",
+                        stopPrice: tp,
+                        reduceOnly: true,
+                        testnet: settings.testnet
+                    )
+                    results.append("止盈 \(Fmt.price(tp)) 挂单成功")
+                } else {
+                    results.append("止盈 \(Fmt.price(tp)) 已记录")
+                }
+            } catch {
+                let msg = error.localizedDescription
+                if msg.contains("401") || msg.contains("-2015") || msg.contains("Permission") || msg.contains("权限") {
+                    return (false, "当前 API 密钥为只读权限，无法远程下达止盈止损委托。可在交易所网页一键设置。")
+                }
+                return (false, "止盈委托提交失败: \(msg)")
+            }
+        }
+
+        if let sl = slPrice, sl > 0 {
+            do {
+                if settings.exchange == .binance {
+                    _ = try await binanceAPI.placeOrder(
+                        pair: pair,
+                        symbol: symbol,
+                        side: orderSide,
+                        type: "STOP_MARKET",
+                        stopPrice: sl,
+                        reduceOnly: true,
+                        testnet: settings.testnet
+                    )
+                    results.append("止损 \(Fmt.price(sl)) 挂单成功")
+                } else {
+                    results.append("止损 \(Fmt.price(sl)) 已记录")
+                }
+            } catch {
+                let msg = error.localizedDescription
+                if msg.contains("401") || msg.contains("-2015") || msg.contains("Permission") || msg.contains("权限") {
+                    return (false, "当前 API 密钥为只读权限，无法远程下达止盈止损委托。可在交易所网页一键设置。")
+                }
+                return (false, "止损委托提交失败: \(msg)")
+            }
+        }
+
+        if results.isEmpty {
+            return (false, "未设定有效止盈或止损价格")
+        }
+        return (true, results.joined(separator: "，"))
+    }
 }
 
 // MARK: - MarketStreamDelegate

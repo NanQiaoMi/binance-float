@@ -1,6 +1,18 @@
 import SwiftUI
 import AppKit
 
+enum TradeTab: String, CaseIterable, Identifiable {
+    case close = "⚡ 快捷平仓"
+    case tpsl = "🎯 止盈止损"
+    var id: String { rawValue }
+}
+
+enum CloseMode: String, CaseIterable, Identifiable {
+    case market = "市价平仓"
+    case limit = "对手限价"
+    var id: String { rawValue }
+}
+
 struct SymbolDetailView: View {
     let symbol: String
     @ObservedObject var model: AppModel
@@ -10,6 +22,20 @@ struct SymbolDetailView: View {
     @State private var hoverPoint: Double? = nil
     @State private var hoveredCandle: CandleBar? = nil
     @State private var pulseWarning: Bool = false
+
+    // Quick Trade & TP/SL States
+    @State private var takeProfitPrice: Double? = nil
+    @State private var stopLossPrice: Double? = nil
+    @State private var takeProfitROE: Double? = nil
+    @State private var stopLossROE: Double? = nil
+    @State private var showMA: Bool = true
+    @State private var activeTradeTab: TradeTab = .close
+    @State private var closePercent: Double = 100.0
+    @State private var closeMode: CloseMode = .market
+    @State private var confirmCloseAll: Bool = false
+    @State private var isSubmittingTrade: Bool = false
+    @State private var tradeFeedbackMessage: String? = nil
+    @State private var isTradeSuccess: Bool = true
 
     private var selectedRange: ChartRange {
         ChartRange(rawValue: selectedRangeRaw) ?? .hour24
@@ -31,16 +57,16 @@ struct SymbolDetailView: View {
         VStack(spacing: 0) {
             header
             ScrollView(.vertical, showsIndicators: false) {
-                VStack(spacing: 8) {
+                VStack(spacing: 7) {
                     tickerRibbon
                     heroSection
                     chartCard
                     orderBookAndMetricsSplit
-                    actionFooter
+                    tradingActionCard
                 }
                 .padding(.horizontal, 16)
-                .padding(.top, 6)
-                .padding(.bottom, 14)
+                .padding(.top, 4)
+                .padding(.bottom, 12)
             }
         }
         .frame(width: WidgetMetrics.expandedWidth)
@@ -629,6 +655,32 @@ struct SymbolDetailView: View {
                 .padding(2)
                 .background(Capsule().fill(Theme.controlFill.opacity(0.8)))
 
+                // MA Toggle Button
+                Button {
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        showMA.toggle()
+                    }
+                } label: {
+                    HStack(spacing: 2.5) {
+                        Circle()
+                            .fill(showMA ? Color(hex: 0x38bdf8) : Theme.dim)
+                            .frame(width: 4, height: 4)
+                        Text("MA")
+                            .font(.system(size: 8.5, weight: .bold))
+                            .foregroundColor(showMA ? Theme.text : Theme.dim)
+                    }
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 2.5)
+                    .background {
+                        if showMA {
+                            Capsule().fill(Theme.selectedFill)
+                        }
+                    }
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .help(showMA ? "隐藏 MA 均线 (MA7 / MA25)" : "显示 MA 均线 (MA7 / MA25)")
+
                 Spacer()
 
                 // Interval Picker (15m, 1H, 4H, 1D)
@@ -667,6 +719,9 @@ struct SymbolDetailView: View {
                                          entryPrice: position?.entryPrice ?? 0,
                                          liquidationPrice: position?.liquidationPrice ?? 0,
                                          isLong: (position?.side ?? .long) == .long,
+                                         showMA: showMA,
+                                         takeProfitPrice: takeProfitPrice,
+                                         stopLossPrice: stopLossPrice,
                                          hoveredCandle: $hoveredCandle)
                         .frame(height: 136)
                         .padding(.vertical, 2)
@@ -696,14 +751,51 @@ struct SymbolDetailView: View {
 
             // 4. Legend & Reference lines footer
             HStack(spacing: 6) {
+                if showMA {
+                    HStack(spacing: 2.5) {
+                        Circle().fill(Color(hex: 0x38bdf8)).frame(width: 4, height: 4)
+                        Text("MA7")
+                            .font(.system(size: 8, weight: .medium))
+                            .foregroundColor(Color(hex: 0x38bdf8))
+                    }
+                    HStack(spacing: 2.5) {
+                        Circle().fill(Color(hex: 0xfbbf24)).frame(width: 4, height: 4)
+                        Text("MA25")
+                            .font(.system(size: 8, weight: .medium))
+                            .foregroundColor(Color(hex: 0xfbbf24))
+                    }
+                }
+
                 if let pos = position, pos.entryPrice > 0 {
                     HStack(spacing: 3) {
                         Rectangle()
                             .stroke(Theme.amber, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
-                            .frame(width: 10, height: 1)
+                            .frame(width: 8, height: 1)
                         Text("成本 \(Fmt.price(pos.entryPrice))")
-                            .font(.system(size: 8.5))
+                            .font(.system(size: 8))
                             .foregroundColor(Theme.amber.opacity(0.85))
+                    }
+                }
+
+                if let tp = takeProfitPrice {
+                    HStack(spacing: 3) {
+                        Rectangle()
+                            .stroke(Theme.green, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+                            .frame(width: 8, height: 1)
+                        Text("止盈 \(Fmt.price(tp))")
+                            .font(.system(size: 8))
+                            .foregroundColor(Theme.green)
+                    }
+                }
+
+                if let sl = stopLossPrice {
+                    HStack(spacing: 3) {
+                        Rectangle()
+                            .stroke(Theme.red, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+                            .frame(width: 8, height: 1)
+                        Text("止损 \(Fmt.price(sl))")
+                            .font(.system(size: 8))
+                            .foregroundColor(Theme.red)
                     }
                 }
 
@@ -711,9 +803,9 @@ struct SymbolDetailView: View {
                     HStack(spacing: 3) {
                         Rectangle()
                             .stroke(Theme.red, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
-                            .frame(width: 10, height: 1)
+                            .frame(width: 8, height: 1)
                         Text("强平 \(Fmt.price(pos.liquidationPrice))")
-                            .font(.system(size: 8.5))
+                            .font(.system(size: 8))
                             .foregroundColor(Theme.red.opacity(0.85))
                     }
                 }
@@ -723,7 +815,7 @@ struct SymbolDetailView: View {
                 if let first = model.symbolCandles.first, let last = model.symbolCandles.last, first.open > 0 {
                     let change = (last.close / first.open - 1) * 100
                     Text("当前周期 \(String(format: "%+.2f%%", change))")
-                        .font(.system(size: 9, weight: .semibold, design: .monospaced).monospacedDigit())
+                        .font(.system(size: 8.5, weight: .semibold, design: .monospaced).monospacedDigit())
                         .foregroundColor(change >= 0 ? Theme.green : Theme.red)
                 }
             }
@@ -743,75 +835,83 @@ struct SymbolDetailView: View {
     // MARK: - Crosshair Inspector HUD
 
     private var crosshairHUD: some View {
-        HStack(spacing: 6) {
+        let ma7 = CandleBar.computeSMA(candles: model.symbolCandles, period: 7)
+        let ma25 = CandleBar.computeSMA(candles: model.symbolCandles, period: 25)
+
+        return HStack(spacing: 5) {
             if let c = hoveredCandle {
-                HStack(spacing: 5) {
+                let hoverIdx = model.symbolCandles.firstIndex(where: { $0.id == c.id })
+                HStack(spacing: 4) {
                     Text(c.timestamp.formatted(date: .omitted, time: .shortened))
-                        .font(.system(size: 8.5, design: .monospaced))
+                        .font(.system(size: 8, design: .monospaced))
                         .foregroundColor(Theme.sub)
 
-                    HStack(spacing: 2) {
-                        Text("开")
-                            .font(.system(size: 8))
-                            .foregroundColor(Theme.dim)
-                        Text(Fmt.price(c.open))
-                            .font(.system(size: 8.5, weight: .medium, design: .monospaced).monospacedDigit())
-                            .foregroundColor(Theme.sub)
+                    HStack(spacing: 1.5) {
+                        Text("开").font(.system(size: 7.5)).foregroundColor(Theme.dim)
+                        Text(Fmt.price(c.open)).font(.system(size: 8, weight: .medium, design: .monospaced).monospacedDigit()).foregroundColor(Theme.sub)
                     }
 
-                    HStack(spacing: 2) {
-                        Text("高")
-                            .font(.system(size: 8))
-                            .foregroundColor(Theme.dim)
-                        Text(Fmt.price(c.high))
-                            .font(.system(size: 8.5, weight: .medium, design: .monospaced).monospacedDigit())
-                            .foregroundColor(Theme.sub)
+                    HStack(spacing: 1.5) {
+                        Text("高").font(.system(size: 7.5)).foregroundColor(Theme.dim)
+                        Text(Fmt.price(c.high)).font(.system(size: 8, weight: .medium, design: .monospaced).monospacedDigit()).foregroundColor(Theme.sub)
                     }
 
-                    HStack(spacing: 2) {
-                        Text("低")
-                            .font(.system(size: 8))
-                            .foregroundColor(Theme.dim)
-                        Text(Fmt.price(c.low))
-                            .font(.system(size: 8.5, weight: .medium, design: .monospaced).monospacedDigit())
-                            .foregroundColor(Theme.sub)
+                    HStack(spacing: 1.5) {
+                        Text("低").font(.system(size: 7.5)).foregroundColor(Theme.dim)
+                        Text(Fmt.price(c.low)).font(.system(size: 8, weight: .medium, design: .monospaced).monospacedDigit()).foregroundColor(Theme.sub)
                     }
 
-                    HStack(spacing: 2) {
-                        Text("收")
-                            .font(.system(size: 8))
-                            .foregroundColor(Theme.dim)
-                        Text(Fmt.price(c.close))
-                            .font(.system(size: 8.5, weight: .semibold, design: .monospaced).monospacedDigit())
-                            .foregroundColor(c.isUp ? Theme.green : Theme.red)
+                    HStack(spacing: 1.5) {
+                        Text("收").font(.system(size: 7.5)).foregroundColor(Theme.dim)
+                        Text(Fmt.price(c.close)).font(.system(size: 8, weight: .semibold, design: .monospaced).monospacedDigit()).foregroundColor(c.isUp ? Theme.green : Theme.red)
                     }
 
-                    Text(String(format: "%+.2f%%", c.changePct))
-                        .font(.system(size: 8, weight: .bold, design: .monospaced).monospacedDigit())
-                        .foregroundColor(c.isUp ? Theme.green : Theme.red)
+                    if showMA, let idx = hoverIdx {
+                        if idx < ma7.count, let v7 = ma7[idx] {
+                            Text("MA7:\(Fmt.price(v7))")
+                                .font(.system(size: 7.5, weight: .medium, design: .monospaced).monospacedDigit())
+                                .foregroundColor(Color(hex: 0x38bdf8))
+                        }
+                        if idx < ma25.count, let v25 = ma25[idx] {
+                            Text("MA25:\(Fmt.price(v25))")
+                                .font(.system(size: 7.5, weight: .medium, design: .monospaced).monospacedDigit())
+                                .foregroundColor(Color(hex: 0xfbbf24))
+                        }
+                    }
 
                     Spacer(minLength: 2)
 
                     if c.volume > 0 {
-                        HStack(spacing: 2) {
-                            Text("量")
-                                .font(.system(size: 8))
-                                .foregroundColor(Theme.dim)
-                            Text(Fmt.compactTurnover(c.volume))
-                                .font(.system(size: 8.5, design: .monospaced).monospacedDigit())
-                                .foregroundColor(Theme.dim)
+                        HStack(spacing: 1.5) {
+                            Text("量").font(.system(size: 7.5)).foregroundColor(Theme.dim)
+                            Text(Fmt.compactTurnover(c.volume)).font(.system(size: 8, design: .monospaced).monospacedDigit()).foregroundColor(Theme.dim)
                         }
                     }
                 }
             } else {
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
                     Text("周期: \(model.candleInterval.title)")
-                        .font(.system(size: 8.5))
+                        .font(.system(size: 8))
                         .foregroundColor(Theme.dim)
-                    Text("移动鼠标至蜡烛柱查看精确 OHLCV 与量价")
-                        .font(.system(size: 8.5))
-                        .foregroundColor(Theme.dim.opacity(0.8))
+
+                    if showMA {
+                        if let v7 = ma7.last ?? nil {
+                            Text("MA7: \(Fmt.price(v7))")
+                                .font(.system(size: 8, weight: .medium, design: .monospaced).monospacedDigit())
+                                .foregroundColor(Color(hex: 0x38bdf8))
+                        }
+                        if let v25 = ma25.last ?? nil {
+                            Text("MA25: \(Fmt.price(v25))")
+                                .font(.system(size: 8, weight: .medium, design: .monospaced).monospacedDigit())
+                                .foregroundColor(Color(hex: 0xfbbf24))
+                        }
+                    }
+
                     Spacer()
+
+                    Text("移动鼠标至蜡烛柱查看精确 OHLCV 与量价")
+                        .font(.system(size: 8))
+                        .foregroundColor(Theme.dim.opacity(0.8))
                 }
             }
         }
@@ -937,30 +1037,506 @@ struct SymbolDetailView: View {
         )
     }
 
-    // MARK: - Action Footer
+    // MARK: - Trading Action Card (快捷平仓与止盈止损控制台)
 
-    private var actionFooter: some View {
-        Button {
+    private var tradingActionCard: some View {
+        VStack(spacing: 8) {
+            // Tab Switcher
+            HStack(spacing: 4) {
+                ForEach(TradeTab.allCases) { tab in
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.15)) {
+                            activeTradeTab = tab
+                        }
+                    } label: {
+                        Text(tab.rawValue)
+                            .font(.system(size: 9.5, weight: activeTradeTab == tab ? .bold : .medium))
+                            .foregroundColor(activeTradeTab == tab ? Theme.text : Theme.dim)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 22)
+                            .background {
+                                if activeTradeTab == tab {
+                                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                        .fill(Theme.selectedFill)
+                                        .shadow(color: Color.black.opacity(0.04), radius: 1, y: 1)
+                                }
+                            }
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(2)
+            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Theme.controlFill))
+
+            // Tab Content
             if let pos = position {
-                openTradeURL(for: pos)
+                if activeTradeTab == .close {
+                    quickCloseView(pos: pos)
+                } else {
+                    tpslSetupView(pos: pos)
+                }
+            } else {
+                noPositionView
             }
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "arrow.up.forward.app")
-                    .font(.system(size: 11, weight: .semibold))
-                Text("在 \(model.settings.exchange.displayName) 打开 \(displaySymbol) 交易终端")
-                    .font(.system(size: 11, weight: .semibold))
+
+            // Feedback Alert Banner
+            if let feedback = tradeFeedbackMessage {
+                HStack(spacing: 5) {
+                    Image(systemName: isTradeSuccess ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                        .foregroundColor(isTradeSuccess ? Theme.green : Theme.amber)
+                        .font(.system(size: 10))
+
+                    Text(feedback)
+                        .font(.system(size: 8.5))
+                        .foregroundColor(Theme.text)
+                        .lineLimit(2)
+
+                    Spacer(minLength: 4)
+
+                    Button {
+                        tradeFeedbackMessage = nil
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 7.5, weight: .bold))
+                            .foregroundColor(Theme.dim)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill((isTradeSuccess ? Theme.green : Theme.amber).opacity(0.12))
+                )
             }
-            .foregroundColor(.white)
-            .frame(maxWidth: .infinity)
-            .frame(height: 32)
-            .background(
-                RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
-                    .fill(Color.accentColor)
-            )
-            .contentShape(Rectangle())
+
+            // Bottom subtle external link
+            Button {
+                if let pos = position {
+                    openTradeURL(for: pos)
+                }
+            } label: {
+                HStack(spacing: 3) {
+                    Text("在 \(model.settings.exchange.displayName) 打开 \(displaySymbol) 完整交易终端")
+                        .font(.system(size: 8.5))
+                        .foregroundColor(Theme.dim)
+                    Image(systemName: "arrow.up.forward.app")
+                        .font(.system(size: 7.5))
+                        .foregroundColor(Theme.dim)
+                }
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 1)
         }
-        .buttonStyle(.plain)
+        .padding(10)
+        .background(
+            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                .fill(Theme.cardFill)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                .strokeBorder(Theme.cardBorder, lineWidth: 0.8)
+        )
+    }
+
+    private func quickCloseView(pos: Position) -> some View {
+        let closeQty = pos.quantity * (closePercent / 100.0)
+        let freedMargin = pos.initialMargin * (closePercent / 100.0)
+        let estPnL = pos.unrealizedPnL * (closePercent / 100.0)
+        let isFullClose = closePercent >= 99.5
+
+        return VStack(spacing: 7) {
+            // Percentage Slider Header & Presets
+            VStack(spacing: 4) {
+                HStack {
+                    Text("平仓比例")
+                        .font(.system(size: 8.5))
+                        .foregroundColor(Theme.dim)
+
+                    Spacer()
+
+                    Text("\(Int(closePercent))%")
+                        .font(.system(size: 11, weight: .bold, design: .rounded).monospacedDigit())
+                        .foregroundColor(isFullClose ? Theme.red : Theme.text)
+                }
+
+                Slider(value: $closePercent, in: 1...100, step: 1)
+                    .tint(isFullClose ? Theme.red : Color.accentColor)
+
+                HStack(spacing: 4) {
+                    ForEach([25.0, 50.0, 75.0, 100.0], id: \.self) { pct in
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.12)) {
+                                closePercent = pct
+                                if pct < 99.5 {
+                                    confirmCloseAll = false
+                                }
+                            }
+                        } label: {
+                            Text(pct == 100.0 ? "100% 全部" : "\(Int(pct))%")
+                                .font(.system(size: 8, weight: closePercent == pct ? .bold : .medium))
+                                .foregroundColor(closePercent == pct ? Theme.text : Theme.sub)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 18)
+                                .background {
+                                    if closePercent == pct {
+                                        Capsule().fill(Theme.selectedFill)
+                                    } else {
+                                        Capsule().fill(Theme.controlFill)
+                                    }
+                                }
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            // Calculation Preview Row
+            HStack(spacing: 4) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("平仓数量")
+                        .font(.system(size: 7.5))
+                        .foregroundColor(Theme.dim)
+                    Text("\(Fmt.qty(closeQty))")
+                        .font(.system(size: 8.5, weight: .semibold, design: .monospaced).monospacedDigit())
+                        .foregroundColor(Theme.text)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("释放保证金")
+                        .font(.system(size: 7.5))
+                        .foregroundColor(Theme.dim)
+                    Text(model.settings.privacyMode ? "••••" : "$\(Fmt.money(freedMargin))")
+                        .font(.system(size: 8.5, weight: .semibold, design: .monospaced).monospacedDigit())
+                        .foregroundColor(Theme.text)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                VStack(alignment: .trailing, spacing: 1) {
+                    Text("预估盈亏")
+                        .font(.system(size: 7.5))
+                        .foregroundColor(Theme.dim)
+                    Text(model.settings.privacyMode ? "••••" : "\(Fmt.money(estPnL, signed: true)) USDT")
+                        .font(.system(size: 8.5, weight: .bold, design: .monospaced).monospacedDigit())
+                        .foregroundColor(estPnL >= 0 ? Theme.green : Theme.red)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 4)
+            .background(RoundedRectangle(cornerRadius: 4).fill(Theme.controlFill.opacity(0.6)))
+
+            // Order Mode & Execution Button
+            HStack(spacing: 6) {
+                Picker("", selection: $closeMode) {
+                    ForEach(CloseMode.allCases) { mode in
+                        Text(mode.rawValue).tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 130)
+
+                if isFullClose {
+                    if !confirmCloseAll {
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.15)) {
+                                confirmCloseAll = true
+                            }
+                            Task {
+                                try? await Task.sleep(nanoseconds: 3_500_000_000)
+                                await MainActor.run {
+                                    withAnimation { confirmCloseAll = false }
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 3) {
+                                Image(systemName: "bolt.fill")
+                                    .font(.system(size: 9))
+                                Text("全部平仓 (100%)")
+                                    .font(.system(size: 9.5, weight: .bold))
+                            }
+                            .foregroundColor(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 24)
+                            .background(RoundedRectangle(cornerRadius: 5).fill(Color(hex: 0xd97706)))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(isSubmittingTrade)
+                    } else {
+                        Button {
+                            executeClose(pos: pos, qty: pos.quantity)
+                        } label: {
+                            HStack(spacing: 3) {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .font(.system(size: 9))
+                                Text("⚠️ 确认市价全平？")
+                                    .font(.system(size: 9.5, weight: .bold))
+                            }
+                            .foregroundColor(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 24)
+                            .background(RoundedRectangle(cornerRadius: 5).fill(Theme.red))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(isSubmittingTrade)
+                    }
+                } else {
+                    Button {
+                        executeClose(pos: pos, qty: closeQty)
+                    } label: {
+                        HStack(spacing: 3) {
+                            if isSubmittingTrade {
+                                ProgressView().controlSize(.small).scaleEffect(0.55)
+                            } else {
+                                Image(systemName: "arrow.down.right.circle.fill")
+                                    .font(.system(size: 9))
+                            }
+                            Text("\(closeMode == .market ? "市价" : "限价")平仓 \(Int(closePercent))%")
+                                .font(.system(size: 9.5, weight: .bold))
+                        }
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 24)
+                        .background(RoundedRectangle(cornerRadius: 5).fill(Color.accentColor))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isSubmittingTrade)
+                }
+            }
+        }
+    }
+
+    private func tpslSetupView(pos: Position) -> some View {
+        let isLong = pos.side == .long
+        let tpPresets: [Double] = [10, 25, 50, 100, 200]
+        let slPresets: [Double] = [-5, -10, -15, -20, -30]
+
+        // Check if Stop Loss exceeds Liquidation price
+        let slExceedsLiq: Bool = {
+            guard let sl = stopLossPrice, pos.liquidationPrice > 0, pos.liquidationPrice < 1e12 else { return false }
+            return isLong ? (sl <= pos.liquidationPrice) : (sl >= pos.liquidationPrice)
+        }()
+
+        return VStack(spacing: 6) {
+            // 1. Take-Profit Presets
+            VStack(alignment: .leading, spacing: 3) {
+                HStack {
+                    HStack(spacing: 3) {
+                        Circle().fill(Theme.green).frame(width: 4, height: 4)
+                        Text("止盈预设 (ROE%)")
+                            .font(.system(size: 8))
+                            .foregroundColor(Theme.dim)
+                    }
+                    Spacer()
+                    if let tp = takeProfitPrice, let roe = takeProfitROE {
+                        Text("目标 \(Fmt.price(tp)) (+\(Int(roe))%)")
+                            .font(.system(size: 8.5, weight: .semibold, design: .monospaced).monospacedDigit())
+                            .foregroundColor(Theme.green)
+                    }
+                }
+
+                HStack(spacing: 3.5) {
+                    ForEach(tpPresets, id: \.self) { roe in
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.12)) {
+                                if takeProfitROE == roe {
+                                    takeProfitROE = nil
+                                    takeProfitPrice = nil
+                                } else {
+                                    takeProfitROE = roe
+                                    takeProfitPrice = TPSLPlan.calculatePrice(entryPrice: pos.entryPrice, leverage: pos.leverage, isLong: isLong, targetROE: roe)
+                                }
+                            }
+                        } label: {
+                            Text("+\(Int(roe))%")
+                                .font(.system(size: 8, weight: takeProfitROE == roe ? .bold : .medium))
+                                .foregroundColor(takeProfitROE == roe ? Theme.green : Theme.sub)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 18)
+                                .background {
+                                    if takeProfitROE == roe {
+                                        Capsule().fill(Theme.green.opacity(0.18))
+                                    } else {
+                                        Capsule().fill(Theme.controlFill)
+                                    }
+                                }
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            // 2. Stop-Loss Presets
+            VStack(alignment: .leading, spacing: 3) {
+                HStack {
+                    HStack(spacing: 3) {
+                        Circle().fill(Theme.red).frame(width: 4, height: 4)
+                        Text("止损预设 (ROE%)")
+                            .font(.system(size: 8))
+                            .foregroundColor(Theme.dim)
+                    }
+                    Spacer()
+                    if let sl = stopLossPrice, let roe = stopLossROE {
+                        HStack(spacing: 3) {
+                            if slExceedsLiq {
+                                Text("⚠️ 超强平价")
+                                    .font(.system(size: 7.5, weight: .bold))
+                                    .foregroundColor(Theme.red)
+                            }
+                            Text("目标 \(Fmt.price(sl)) (\(Int(roe))%)")
+                                .font(.system(size: 8.5, weight: .semibold, design: .monospaced).monospacedDigit())
+                                .foregroundColor(Theme.red)
+                        }
+                    }
+                }
+
+                HStack(spacing: 3.5) {
+                    ForEach(slPresets, id: \.self) { roe in
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.12)) {
+                                if stopLossROE == roe {
+                                    stopLossROE = nil
+                                    stopLossPrice = nil
+                                } else {
+                                    stopLossROE = roe
+                                    stopLossPrice = TPSLPlan.calculatePrice(entryPrice: pos.entryPrice, leverage: pos.leverage, isLong: isLong, targetROE: roe)
+                                }
+                            }
+                        } label: {
+                            Text("\(Int(roe))%")
+                                .font(.system(size: 8, weight: stopLossROE == roe ? .bold : .medium))
+                                .foregroundColor(stopLossROE == roe ? Theme.red : Theme.sub)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 18)
+                                .background {
+                                    if stopLossROE == roe {
+                                        Capsule().fill(Theme.red.opacity(0.18))
+                                    } else {
+                                        Capsule().fill(Theme.controlFill)
+                                    }
+                                }
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            // 3. Execution Action Buttons
+            HStack(spacing: 6) {
+                if takeProfitPrice != nil || stopLossPrice != nil {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.12)) {
+                            takeProfitPrice = nil
+                            takeProfitROE = nil
+                            stopLossPrice = nil
+                            stopLossROE = nil
+                        }
+                    } label: {
+                        Text("清除预设")
+                            .font(.system(size: 8.5, weight: .medium))
+                            .foregroundColor(Theme.dim)
+                            .frame(width: 60)
+                            .frame(height: 24)
+                            .background(Capsule().fill(Theme.controlFill))
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Button {
+                    executeTPSL(pos: pos)
+                } label: {
+                    HStack(spacing: 3) {
+                        if isSubmittingTrade {
+                            ProgressView().controlSize(.small).scaleEffect(0.55)
+                        } else {
+                            Image(systemName: "checkmark.shield.fill")
+                                .font(.system(size: 9))
+                        }
+                        Text("下达止盈止损条件单")
+                            .font(.system(size: 9.5, weight: .bold))
+                    }
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 24)
+                    .background(
+                        RoundedRectangle(cornerRadius: 5)
+                            .fill((takeProfitPrice != nil || stopLossPrice != nil) ? Color.accentColor : Theme.controlFill.opacity(0.8))
+                    )
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(isSubmittingTrade || (takeProfitPrice == nil && stopLossPrice == nil))
+            }
+        }
+    }
+
+    private var noPositionView: some View {
+        VStack(spacing: 6) {
+            Text("当前未持有 \(displaySymbol) 仓位")
+                .font(.system(size: 9.5))
+                .foregroundColor(Theme.dim)
+
+            Button {
+                if let url = URL(string: "https://www.binance.com/zh-CN/futures/\(symbol)") {
+                    NSWorkspace.shared.open(url)
+                }
+            } label: {
+                Text("前往交易所开仓交易")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundColor(Color.accentColor)
+            }
+            .buttonStyle(.plain)
+        }
+        .frame(height: 50)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func executeClose(pos: Position, qty: Double) {
+        isSubmittingTrade = true
+        tradeFeedbackMessage = nil
+        confirmCloseAll = false
+        Task {
+            let (ok, msg) = await model.closePosition(
+                symbol: pos.symbol,
+                side: pos.side,
+                quantity: qty,
+                isMarket: closeMode == .market
+            )
+            await MainActor.run {
+                self.isSubmittingTrade = false
+                self.isTradeSuccess = ok
+                self.tradeFeedbackMessage = msg
+            }
+        }
+    }
+
+    private func executeTPSL(pos: Position) {
+        isSubmittingTrade = true
+        tradeFeedbackMessage = nil
+        Task {
+            let (ok, msg) = await model.setTPSL(
+                symbol: pos.symbol,
+                position: pos,
+                tpPrice: takeProfitPrice,
+                slPrice: stopLossPrice
+            )
+            await MainActor.run {
+                self.isSubmittingTrade = false
+                self.isTradeSuccess = ok
+                self.tradeFeedbackMessage = msg
+            }
+        }
     }
 
     // MARK: - Helpers
@@ -1147,6 +1723,9 @@ struct CandlestickChartView: View {
     let entryPrice: Double
     let liquidationPrice: Double
     let isLong: Bool
+    let showMA: Bool
+    let takeProfitPrice: Double?
+    let stopLossPrice: Double?
     @Binding var hoveredCandle: CandleBar?
 
     var body: some View {
@@ -1154,9 +1733,15 @@ struct CandlestickChartView: View {
             let w = geo.size.width
             let h = geo.size.height
 
-            let prices = candles.flatMap { [$0.high, $0.low] }
-            let minP = prices.min() ?? 0
-            let maxP = prices.max() ?? 1
+            let allPrices: [Double] = {
+                var list = candles.flatMap { [$0.high, $0.low] }
+                if entryPrice > 0 { list.append(entryPrice) }
+                if let tp = takeProfitPrice, tp > 0 { list.append(tp) }
+                if let sl = stopLossPrice, sl > 0 { list.append(sl) }
+                return list
+            }()
+            let minP = allPrices.min() ?? 0
+            let maxP = allPrices.max() ?? 1
             let pRange = max(0.000001, maxP - minP)
             let paddedMin = max(0, minP - pRange * 0.08)
             let paddedMax = maxP + pRange * 0.12
@@ -1171,6 +1756,9 @@ struct CandlestickChartView: View {
             let count = candles.count
             let spacing = w / CGFloat(max(1, count))
             let barWidth = max(2.5, spacing * 0.68)
+
+            let ma7Values = showMA ? CandleBar.computeSMA(candles: candles, period: 7) : []
+            let ma25Values = showMA ? CandleBar.computeSMA(candles: candles, period: 25) : []
 
             ZStack(alignment: .topLeading) {
                 // Background separation line between price area and volume area
@@ -1216,6 +1804,42 @@ struct CandlestickChartView: View {
                         .position(x: w - 38, y: max(8, y - 8))
                 }
 
+                // Take Profit Baseline (Green dashed)
+                if let tp = takeProfitPrice, tp >= paddedMin && tp <= paddedMax {
+                    let y = priceAreaHeight - CGFloat((tp - paddedMin) / totalRange) * priceAreaHeight
+                    Path { p in
+                        p.move(to: CGPoint(x: 0, y: y))
+                        p.addLine(to: CGPoint(x: w, y: y))
+                    }
+                    .stroke(Theme.green, style: StrokeStyle(lineWidth: 1.1, dash: [4, 3]))
+
+                    Text("🎯 止盈 \(Fmt.price(tp))")
+                        .font(.system(size: 7.5, weight: .bold, design: .monospaced))
+                        .foregroundColor(Theme.green)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 1)
+                        .background(Capsule().fill(Theme.cardFill).overlay(Capsule().strokeBorder(Theme.green, lineWidth: 0.6)))
+                        .position(x: w - 38, y: max(8, y - 8))
+                }
+
+                // Stop Loss Baseline (Red dashed)
+                if let sl = stopLossPrice, sl >= paddedMin && sl <= paddedMax {
+                    let y = priceAreaHeight - CGFloat((sl - paddedMin) / totalRange) * priceAreaHeight
+                    Path { p in
+                        p.move(to: CGPoint(x: 0, y: y))
+                        p.addLine(to: CGPoint(x: w, y: y))
+                    }
+                    .stroke(Theme.red, style: StrokeStyle(lineWidth: 1.1, dash: [4, 3]))
+
+                    Text("🛑 止损 \(Fmt.price(sl))")
+                        .font(.system(size: 7.5, weight: .bold, design: .monospaced))
+                        .foregroundColor(Theme.red)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 1)
+                        .background(Capsule().fill(Theme.cardFill).overlay(Capsule().strokeBorder(Theme.red, lineWidth: 0.6)))
+                        .position(x: w - 38, y: max(8, y - 8))
+                }
+
                 // Candlestick bars & Volume bars
                 ForEach(Array(candles.enumerated()), id: \.element.id) { idx, candle in
                     let cx = CGFloat(idx) * spacing + spacing / 2
@@ -1250,6 +1874,44 @@ struct CandlestickChartView: View {
                         .fill(color.opacity(0.38))
                         .frame(width: barWidth, height: vHeight)
                         .position(x: cx, y: h - vHeight / 2)
+                }
+
+                // MA7 Path (Sky Blue)
+                if showMA && !ma7Values.isEmpty {
+                    Path { p in
+                        var started = false
+                        for (idx, valOpt) in ma7Values.enumerated() {
+                            guard let val = valOpt else { continue }
+                            let x = CGFloat(idx) * spacing + spacing / 2
+                            let y = priceAreaHeight - CGFloat((val - paddedMin) / totalRange) * priceAreaHeight
+                            if !started {
+                                p.move(to: CGPoint(x: x, y: y))
+                                started = true
+                            } else {
+                                p.addLine(to: CGPoint(x: x, y: y))
+                            }
+                        }
+                    }
+                    .stroke(Color(hex: 0x38bdf8), style: StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round))
+                }
+
+                // MA25 Path (Gold Yellow)
+                if showMA && !ma25Values.isEmpty {
+                    Path { p in
+                        var started = false
+                        for (idx, valOpt) in ma25Values.enumerated() {
+                            guard let val = valOpt else { continue }
+                            let x = CGFloat(idx) * spacing + spacing / 2
+                            let y = priceAreaHeight - CGFloat((val - paddedMin) / totalRange) * priceAreaHeight
+                            if !started {
+                                p.move(to: CGPoint(x: x, y: y))
+                                started = true
+                            } else {
+                                p.addLine(to: CGPoint(x: x, y: y))
+                            }
+                        }
+                    }
+                    .stroke(Color(hex: 0xfbbf24), style: StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round))
                 }
 
                 // High / Low Peak Badges
