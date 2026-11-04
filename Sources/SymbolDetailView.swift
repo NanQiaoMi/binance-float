@@ -7,6 +7,12 @@ enum TradeTab: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+enum MiddleTab: String, CaseIterable, Identifiable {
+    case orderbook = "盘口深度"
+    case risk = "仓位风控"
+    var id: String { rawValue }
+}
+
 enum CloseMode: String, CaseIterable, Identifiable {
     case market = "市价"
     case limit = "限价"
@@ -24,6 +30,7 @@ struct SymbolDetailView: View {
     @State private var pulseWarning: Bool = false
     @State private var candleZoomBars: Int = 32
     @State private var isChartExpanded: Bool = false
+    @State private var middleTab: MiddleTab = (ProcessInfo.processInfo.environment["BNF_MIDDLE_TAB"] == "risk") ? .risk : .orderbook
 
     // Quick Trade & TP/SL States
     @State private var takeProfitPrice: Double? = nil
@@ -59,15 +66,15 @@ struct SymbolDetailView: View {
         VStack(spacing: 0) {
             header
             ScrollView(.vertical, showsIndicators: false) {
-                VStack(spacing: 5) {
+                VStack(spacing: 6) {
                     integratedHeroCard
                     chartCard
-                    orderBookAndMetricsSplit
+                    middleSectionCard
                     tradingActionCard
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 3)
-                .padding(.bottom, 6)
+                .padding(.horizontal, 14)
+                .padding(.top, 4)
+                .padding(.bottom, 8)
             }
         }
         .frame(width: WidgetMetrics.expandedWidth)
@@ -340,7 +347,7 @@ struct SymbolDetailView: View {
                 }
             }
 
-            // Row 2: Price & 24h Stats
+            // Row 2: Price (Left) + Key Reference Price (Right)
             HStack(alignment: .center, spacing: 8) {
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
                     AnimatedPriceText(value: lastPrice, enableTickFlash: true)
@@ -352,7 +359,7 @@ struct SymbolDetailView: View {
                             Image(systemName: changePct >= 0 ? "arrowtriangle.up.fill" : "arrowtriangle.down.fill")
                                 .font(.system(size: 5.5))
                             Text(String(format: "%+.2f%%", changePct))
-                                .font(.system(size: 9, weight: .bold, design: .rounded).monospacedDigit())
+                                .font(.system(size: 8.5, weight: .bold, design: .rounded).monospacedDigit())
                         }
                         .foregroundColor(changePct >= 0 ? Theme.green : Theme.red)
                         .padding(.horizontal, 4)
@@ -363,7 +370,20 @@ struct SymbolDetailView: View {
 
                 Spacer()
 
-                if let ticker, ticker.high24h > 0 {
+                if let pos = position {
+                    HStack(spacing: 6) {
+                        HStack(spacing: 2) {
+                            Text("成本").font(.system(size: 7.5)).foregroundColor(Theme.dim)
+                            Text(Fmt.price(pos.entryPrice)).font(.system(size: 8, weight: .semibold, design: .monospaced).monospacedDigit()).foregroundColor(Theme.sub)
+                        }
+                        if pos.liquidationPrice > 0 && pos.liquidationPrice < 1e12 {
+                            HStack(spacing: 2) {
+                                Text("强平").font(.system(size: 7.5)).foregroundColor(Theme.dim)
+                                Text(Fmt.price(pos.liquidationPrice)).font(.system(size: 8, weight: .semibold, design: .monospaced).monospacedDigit()).foregroundColor(liqColor)
+                            }
+                        }
+                    }
+                } else if let ticker, ticker.high24h > 0 {
                     HStack(spacing: 5) {
                         HStack(spacing: 2) {
                             Text("高").font(.system(size: 7.5)).foregroundColor(Theme.dim)
@@ -372,12 +392,6 @@ struct SymbolDetailView: View {
                         HStack(spacing: 2) {
                             Text("低").font(.system(size: 7.5)).foregroundColor(Theme.dim)
                             Text(Fmt.price(ticker.low24h)).font(.system(size: 8, weight: .medium, design: .monospaced).monospacedDigit()).foregroundColor(Theme.sub)
-                        }
-                        if ticker.quoteVolume24h > 0 {
-                            HStack(spacing: 2) {
-                                Text("额").font(.system(size: 7.5)).foregroundColor(Theme.dim)
-                                Text("\(Fmt.compactTurnover(ticker.quoteVolume24h)) U").font(.system(size: 8, weight: .medium, design: .monospaced).monospacedDigit()).foregroundColor(Theme.sub)
-                            }
                         }
                     }
                 }
@@ -488,137 +502,11 @@ struct SymbolDetailView: View {
 
     private var chartCard: some View {
         let visibleCandles = Array(model.symbolCandles.suffix(candleZoomBars))
-        let chartHeight: CGFloat = isChartExpanded ? 180 : 122
+        let chartHeight: CGFloat = isChartExpanded ? 190 : 135
 
-        return VStack(spacing: 7) {
-            // 1. Controls Toolbar: Left (Style, MA, Zoom, Height) + Right (Intervals)
-            HStack(spacing: 5) {
-                HStack(spacing: 3) {
-                    Text("行情图表")
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundColor(Theme.sub)
-
-                    if model.isCandlesLoading {
-                        ProgressView()
-                            .controlSize(.small)
-                            .scaleEffect(0.60)
-                    }
-                }
-
-                // Chart Style Toggle (蜡烛图 vs 折线)
-                HStack(spacing: 2) {
-                    ForEach(CandleChartStyle.allCases) { style in
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.15)) {
-                                model.candleChartStyle = style
-                            }
-                        } label: {
-                            Image(systemName: style.icon)
-                                .font(.system(size: 8.5))
-                                .foregroundColor(model.candleChartStyle == style ? Theme.text : Theme.dim)
-                                .padding(.horizontal, 4)
-                                .padding(.vertical, 2)
-                                .background {
-                                    if model.candleChartStyle == style {
-                                        Capsule().fill(Theme.selectedFill)
-                                    }
-                                }
-                                .contentShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .help(style.title)
-                    }
-                }
-                .padding(2)
-                .background(Capsule().fill(Theme.controlFill.opacity(0.8)))
-
-                // MA Toggle Button
-                Button {
-                    withAnimation(.easeInOut(duration: 0.15)) {
-                        showMA.toggle()
-                    }
-                } label: {
-                    Text("MA")
-                        .font(.system(size: 8, weight: .bold))
-                        .foregroundColor(showMA ? Theme.text : Theme.dim)
-                        .padding(.horizontal, 4.5)
-                        .padding(.vertical, 2)
-                        .background {
-                            if showMA {
-                                Capsule().fill(Theme.selectedFill)
-                            }
-                        }
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .help(showMA ? "隐藏 MA 均线 (MA7 / MA25)" : "显示 MA 均线 (MA7 / MA25)")
-
-                // Zoom / Scale Controls [ - ] [ 自适应 ] [ + ]
-                HStack(spacing: 1.5) {
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.12)) {
-                            candleZoomBars = min(model.symbolCandles.count, min(64, candleZoomBars + 8))
-                        }
-                    } label: {
-                        Image(systemName: "minus")
-                            .font(.system(size: 7.5, weight: .semibold))
-                            .foregroundColor(Theme.dim)
-                            .frame(width: 15, height: 18)
-                    }
-                    .buttonStyle(.plain)
-                    .help("缩小蜡烛 (显示更多历史)")
-
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.12)) {
-                            candleZoomBars = 32
-                        }
-                    } label: {
-                        Text("自适应")
-                            .font(.system(size: 7.5, weight: candleZoomBars == 32 ? .bold : .medium))
-                            .foregroundColor(candleZoomBars == 32 ? Theme.text : Theme.dim)
-                            .padding(.horizontal, 3)
-                            .frame(height: 18)
-                    }
-                    .buttonStyle(.plain)
-                    .help("重置自适应缩放 (32根)")
-
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.12)) {
-                            candleZoomBars = max(14, candleZoomBars - 8)
-                        }
-                    } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 7.5, weight: .semibold))
-                            .foregroundColor(Theme.dim)
-                            .frame(width: 15, height: 18)
-                    }
-                    .buttonStyle(.plain)
-                    .help("放大蜡烛 (查看微观走势)")
-                }
-                .padding(1)
-                .background(Capsule().fill(Theme.controlFill.opacity(0.8)))
-
-                // Height toggle [↕]
-                Button {
-                    withAnimation(.easeInOut(duration: 0.18)) {
-                        isChartExpanded.toggle()
-                    }
-                } label: {
-                    Image(systemName: isChartExpanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-                        .font(.system(size: 7.5))
-                        .foregroundColor(isChartExpanded ? Theme.text : Theme.dim)
-                        .frame(width: 18, height: 18)
-                        .background {
-                            if isChartExpanded {
-                                Capsule().fill(Theme.selectedFill)
-                            }
-                        }
-                }
-                .buttonStyle(.plain)
-                .help(isChartExpanded ? "收起图表高度 (122pt)" : "放大图表高度 (180pt)")
-
-                Spacer()
-
+        return VStack(spacing: 5) {
+            // 1. Controls Toolbar: Left (Intervals) + Right (Tools)
+            HStack(spacing: 6) {
                 // Interval Picker (15m, 1H, 4H, 1D)
                 HStack(spacing: 2) {
                     ForEach(CandleInterval.allCases) { inter in
@@ -627,10 +515,10 @@ struct SymbolDetailView: View {
                             model.fetchSymbolCandles(symbol: symbol, interval: inter)
                         } label: {
                             Text(inter.title)
-                                .font(.system(size: 9, weight: .semibold))
-                                .foregroundColor(model.candleInterval == inter ? Theme.text : Theme.sub)
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 2.5)
+                                .font(.system(size: 8.5, weight: model.candleInterval == inter ? .bold : .medium))
+                                .foregroundColor(model.candleInterval == inter ? Theme.text : Theme.dim)
+                                .padding(.horizontal, 5.5)
+                                .padding(.vertical, 2)
                                 .background {
                                     if model.candleInterval == inter {
                                         Capsule().fill(Theme.selectedFill)
@@ -641,8 +529,64 @@ struct SymbolDetailView: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(2)
+                .padding(1.5)
                 .background(Capsule().fill(Theme.controlFill))
+
+                if model.isCandlesLoading {
+                    ProgressView()
+                        .controlSize(.small)
+                        .scaleEffect(0.55)
+                }
+
+                Spacer()
+
+                // Minimal Tools: Style, MA, Height
+                HStack(spacing: 3) {
+                    // Chart Style (Candle vs Line)
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.15)) {
+                            model.candleChartStyle = (model.candleChartStyle == .candle ? .line : .candle)
+                        }
+                    } label: {
+                        Image(systemName: model.candleChartStyle.icon)
+                            .font(.system(size: 8))
+                            .foregroundColor(Theme.sub)
+                            .frame(width: 20, height: 20)
+                            .background(Circle().fill(Theme.controlFill))
+                    }
+                    .buttonStyle(.plain)
+                    .help(model.candleChartStyle == .candle ? "切换为分时折线" : "切换为专业烛台")
+
+                    // MA Button
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.15)) {
+                            showMA.toggle()
+                        }
+                    } label: {
+                        Text("MA")
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundColor(showMA ? Theme.text : Theme.dim)
+                            .frame(width: 22, height: 20)
+                            .background(Capsule().fill(showMA ? Theme.selectedFill : Theme.controlFill))
+                    }
+                    .buttonStyle(.plain)
+                    .help(showMA ? "隐藏 MA 均线" : "显示 MA7 / MA25 均线")
+
+                    // Height Toggle
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.18)) {
+                            isChartExpanded.toggle()
+                        }
+                    } label: {
+                        Image(systemName: isChartExpanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                            .font(.system(size: 8))
+                            .foregroundColor(isChartExpanded ? Theme.text : Theme.dim)
+                            .frame(width: 20, height: 20)
+                            .background(Circle().fill(isChartExpanded ? Theme.selectedFill : Theme.controlFill))
+                    }
+                    .buttonStyle(.plain)
+                    .help(isChartExpanded ? "还原默认高度 (135pt)" : "放大图表高度 (190pt)")
+                }
             }
 
             // 2. Crosshair Inspector HUD
@@ -660,21 +604,18 @@ struct SymbolDetailView: View {
                                          stopLossPrice: stopLossPrice,
                                          hoveredCandle: $hoveredCandle)
                         .frame(height: chartHeight)
-                        .padding(.vertical, 2)
                 } else {
                     let closes = visibleCandles.map(\.close)
                     SymbolKLinePlot(prices: closes,
                                     entryPrice: position?.entryPrice ?? 0,
                                     isLong: (position?.side ?? .long) == .long)
                         .frame(height: chartHeight)
-                        .padding(.vertical, 2)
                 }
             } else if series.count > 1 {
                 SymbolKLinePlot(prices: series,
                                 entryPrice: position?.entryPrice ?? 0,
                                 isLong: (position?.side ?? .long) == .long)
                     .frame(height: chartHeight)
-                    .padding(.vertical, 2)
             } else {
                 HStack(spacing: 6) {
                     Circle().fill(Theme.amber).frame(width: 5, height: 5)
@@ -684,38 +625,6 @@ struct SymbolDetailView: View {
                 }
                 .frame(height: chartHeight)
             }
-
-            // 4. Legend & Reference lines footer
-            HStack(spacing: 6) {
-                if showMA {
-                    HStack(spacing: 2.5) {
-                        Circle().fill(Color(hex: 0x38bdf8)).frame(width: 4, height: 4)
-                        Text("MA7")
-                            .font(.system(size: 8, weight: .medium))
-                            .foregroundColor(Color(hex: 0x38bdf8))
-                    }
-                    HStack(spacing: 2.5) {
-                        Circle().fill(Color(hex: 0xfbbf24)).frame(width: 4, height: 4)
-                        Text("MA25")
-                            .font(.system(size: 8, weight: .medium))
-                            .foregroundColor(Color(hex: 0xfbbf24))
-                    }
-                }
-
-                Spacer()
-
-                if let first = visibleCandles.first, let last = visibleCandles.last, first.open > 0 {
-                    let change = (last.close / first.open - 1) * 100
-                    Text("周期涨跌 \(String(format: "%+.2f%%", change))")
-                        .font(.system(size: 8, weight: .semibold, design: .monospaced).monospacedDigit())
-                        .foregroundColor(change >= 0 ? Theme.green : Theme.red)
-                }
-
-                Text("• \(visibleCandles.count)/\(model.symbolCandles.count)根K线")
-                    .font(.system(size: 7.5))
-                    .foregroundColor(Theme.dim.opacity(0.8))
-            }
-            .padding(.top, 1)
         }
         .padding(9)
         .background(
@@ -823,78 +732,68 @@ struct SymbolDetailView: View {
         .frame(height: 14)
     }
 
-    // MARK: - Micro Orderbook & Risk Split (盘口深度与仓位风控并列)
+    // MARK: - Middle Section Card (切换式深度与风控卡片)
 
-    private var orderBookAndMetricsSplit: some View {
-        HStack(alignment: .top, spacing: 8) {
-            MicroOrderBookView(orderBook: model.symbolOrderBook, isLoading: model.isOrderBookLoading)
-                .frame(width: 188)
-
-            positionMetricsColumn
-                .frame(maxWidth: .infinity)
-        }
-    }
-
-    private var positionMetricsColumn: some View {
-        VStack(spacing: 5) {
-            // Header
+    private var middleSectionCard: some View {
+        VStack(spacing: 6) {
+            // Header: Segmented Tab [ 盘口深度 ] [ 仓位风控 ] + Status Badge
             HStack(spacing: 4) {
-                Image(systemName: "shield.lefthalf.filled")
-                    .font(.system(size: 8.5))
-                    .foregroundColor(liqColor)
-                Text("仓位核心风控")
-                    .font(.system(size: 9.5, weight: .semibold))
-                    .foregroundColor(Theme.sub)
+                HStack(spacing: 2) {
+                    ForEach(MiddleTab.allCases) { tab in
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.14)) {
+                                middleTab = tab
+                            }
+                        } label: {
+                            Text(tab.rawValue)
+                                .font(.system(size: 8.5, weight: middleTab == tab ? .bold : .medium))
+                                .foregroundColor(middleTab == tab ? Theme.text : Theme.dim)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 2.5)
+                                .background {
+                                    if middleTab == tab {
+                                        Capsule().fill(Theme.selectedFill)
+                                    }
+                                }
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(1.5)
+                .background(Capsule().fill(Theme.controlFill))
+
                 Spacer()
-                if let dist = position?.liquidationDistancePct {
-                    Text(dist < 10 ? "极度危险" : (dist < 20 ? "中度风险" : "安全区间"))
-                        .font(.system(size: 7.5, weight: .bold))
-                        .foregroundColor(dist < 10 ? Theme.red : (dist < 20 ? Theme.amber : Theme.green))
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 1)
-                        .background(
-                            Capsule().fill((dist < 10 ? Theme.red : (dist < 20 ? Theme.amber : Theme.green)).opacity(0.14))
-                        )
+
+                // Dynamic Right Header Tag
+                if middleTab == .orderbook {
+                    if let ob = model.symbolOrderBook, let rate = ob.spreadRate {
+                        HStack(spacing: 2) {
+                            Text("点差").font(.system(size: 7.5)).foregroundColor(Theme.dim)
+                            Text(String(format: "%.3f%%", rate))
+                                .font(.system(size: 8, weight: .semibold, design: .monospaced).monospacedDigit())
+                                .foregroundColor(Theme.sub)
+                        }
+                    }
+                } else if let pos = position {
+                    if let dist = pos.liquidationDistancePct {
+                        Text(dist < 10 ? "极度危险" : (dist < 20 ? "中度风险" : "安全区间"))
+                            .font(.system(size: 7.5, weight: .bold))
+                            .foregroundColor(dist < 10 ? Theme.red : (dist < 20 ? Theme.amber : Theme.green))
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1.5)
+                            .background(
+                                Capsule().fill((dist < 10 ? Theme.red : (dist < 20 ? Theme.amber : Theme.green)).opacity(0.14))
+                            )
+                    }
                 }
             }
-            .padding(.bottom, 2)
 
-            // 6 Stacked rows
-            VStack(spacing: 3.5) {
-                metricRow(title: "开仓均价",
-                          value: position.map { Fmt.price($0.entryPrice) } ?? "--",
-                          sub: "USDT")
-
-                metricRow(title: "持仓数量",
-                          value: position.map { "\(Fmt.qty($0.quantity))" } ?? "--",
-                          sub: position.map { "名义 \(Fmt.compactMoney($0.notional))" } ?? nil)
-
-                metricRow(title: "预估强平",
-                          value: position.map { $0.liquidationPrice > 0 && $0.liquidationPrice < 1e12 ? Fmt.price($0.liquidationPrice) : "无风险" } ?? "--",
-                          sub: nil,
-                          valueColor: liqColor)
-
-                metricRow(title: "强平安全距离",
-                          value: position?.liquidationDistancePct.map { String(format: "%.1f%%", $0) } ?? "--",
-                          sub: distanceStatusText,
-                          valueColor: liqColor)
-
-                if let pos = position, pos.liquidationPrice > 0, pos.liquidationPrice < 1e12 {
-                    let diff = abs(pos.markPrice - pos.liquidationPrice)
-                    let dir = pos.side == .long ? "下跌" : "上涨"
-                    metricRow(title: "还差\(dir)",
-                              value: "\(Fmt.price(diff))",
-                              sub: "USDT 触强平",
-                              valueColor: liqColor)
-                } else {
-                    metricRow(title: "强平缓冲",
-                              value: "充裕",
-                              sub: "无强平风险")
-                }
-
-                metricRow(title: "占用保证金",
-                          value: position.map { Fmt.money($0.initialMargin) } ?? "--",
-                          sub: "USDT")
+            // Tab Content
+            if middleTab == .orderbook {
+                MicroOrderBookView(orderBook: model.symbolOrderBook, isLoading: model.isOrderBookLoading, showCardContainer: false)
+            } else {
+                positionRiskCockpit
             }
         }
         .padding(9)
@@ -908,37 +807,88 @@ struct SymbolDetailView: View {
         )
     }
 
-    private func metricRow(title: String, value: String, sub: String? = nil, valueColor: Color = Theme.text) -> some View {
-        HStack(alignment: .center, spacing: 4) {
-            Text(title)
-                .font(.system(size: 8.5))
-                .foregroundColor(Theme.dim)
+    private var positionRiskCockpit: some View {
+        VStack(spacing: 6) {
+            if let pos = position {
+                // 2x2 Grid of Clean Metrics
+                HStack(spacing: 6) {
+                    riskCardItem(title: "开仓均价", value: Fmt.price(pos.entryPrice), sub: "USDT", color: Theme.text)
+                    riskCardItem(title: "持仓数量", value: Fmt.qty(pos.quantity), sub: "名义 \(Fmt.compactMoney(pos.notional))", color: Theme.text)
+                }
 
-            Spacer()
+                HStack(spacing: 6) {
+                    riskCardItem(
+                        title: "预估强平",
+                        value: pos.liquidationPrice > 0 && pos.liquidationPrice < 1e12 ? Fmt.price(pos.liquidationPrice) : "无风险",
+                        sub: pos.liquidationPrice > 0 && pos.liquidationPrice < 1e12 ? "距强平 \(String(format: "%.1f%%", pos.liquidationDistancePct ?? 0))" : "安全",
+                        color: liqColor
+                    )
+                    riskCardItem(title: "占用保证金", value: Fmt.money(pos.initialMargin), sub: "USDT", color: Theme.text)
+                }
 
-            if model.settings.privacyMode && (title.contains("数量") || title.contains("价值") || title.contains("保证金")) {
-                Text("••••")
-                    .font(.system(size: 9.5, weight: .semibold, design: .rounded).monospacedDigit())
-                    .foregroundColor(valueColor)
+                // Bottom Buffer Analysis Bar
+                if pos.liquidationPrice > 0 && pos.liquidationPrice < 1e12 {
+                    let diff = abs(pos.markPrice - pos.liquidationPrice)
+                    let dir = pos.side == .long ? "下跌" : "上涨"
+                    HStack(spacing: 4) {
+                        Image(systemName: "shield.lefthalf.filled")
+                            .font(.system(size: 8))
+                            .foregroundColor(liqColor)
+                        Text("强平缓冲")
+                            .font(.system(size: 7.5, weight: .medium))
+                            .foregroundColor(Theme.dim)
+                        Spacer()
+                        Text("还差\(dir) \(Fmt.price(diff)) USDT 触发强平")
+                            .font(.system(size: 8, weight: .semibold, design: .monospaced).monospacedDigit())
+                            .foregroundColor(liqColor)
+                    }
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3.5)
+                    .background(RoundedRectangle(cornerRadius: 4).fill(Theme.controlFill.opacity(0.6)))
+                }
             } else {
-                Text(value)
-                    .font(.system(size: 9.5, weight: .semibold, design: .monospaced).monospacedDigit())
-                    .foregroundColor(valueColor)
-                    .lineLimit(1)
-            }
-
-            if let sub {
-                Text(sub)
-                    .font(.system(size: 7.5))
-                    .foregroundColor(Theme.dim.opacity(0.8))
-                    .lineLimit(1)
+                VStack(spacing: 4) {
+                    Image(systemName: "shield.slash")
+                        .font(.system(size: 16))
+                        .foregroundColor(Theme.dim)
+                    Text("当前未持有该币种合约仓位")
+                        .font(.system(size: 9))
+                        .foregroundColor(Theme.dim)
+                }
+                .frame(height: 90)
+                .frame(maxWidth: .infinity)
             }
         }
-        .frame(height: 19)
-        .padding(.horizontal, 6)
+    }
+
+    private func riskCardItem(title: String, value: String, sub: String, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.system(size: 7.5))
+                .foregroundColor(Theme.dim)
+
+            if model.settings.privacyMode && (title.contains("数量") || title.contains("保证金")) {
+                Text("••••")
+                    .font(.system(size: 10, weight: .bold, design: .monospaced).monospacedDigit())
+                    .foregroundColor(color)
+            } else {
+                Text(value)
+                    .font(.system(size: 10.5, weight: .bold, design: .monospaced).monospacedDigit())
+                    .foregroundColor(color)
+                    .lineLimit(1)
+            }
+
+            Text(sub)
+                .font(.system(size: 7, design: .monospaced))
+                .foregroundColor(Theme.dim.opacity(0.8))
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
         .background(
-            RoundedRectangle(cornerRadius: 3)
-                .fill(Theme.controlFill.opacity(0.5))
+            RoundedRectangle(cornerRadius: 5)
+                .fill(Theme.controlFill.opacity(0.6))
         )
     }
 
@@ -1078,7 +1028,7 @@ struct SymbolDetailView: View {
                                 }
                             }
                         } label: {
-                            Text("\(Int(pct))%")
+                            Text(pct == 100.0 ? "全平" : "\(Int(pct))%")
                                 .font(.system(size: 8.5, weight: closePercent == pct ? .bold : .medium))
                                 .foregroundColor(closePercent == pct ? Theme.text : Theme.sub)
                                 .frame(maxWidth: .infinity)
@@ -1099,53 +1049,28 @@ struct SymbolDetailView: View {
                 }
             }
 
-            // Calculation Preview Row: 3 Columns with Dividers
+            // Calculation Preview Row: Sleek integrated line
             HStack(spacing: 0) {
-                VStack(alignment: .leading, spacing: 1.5) {
-                    Text("平仓数量")
-                        .font(.system(size: 7.5))
-                        .foregroundColor(Theme.dim)
-                    Text("\(Fmt.qty(closeQty))")
-                        .font(.system(size: 8.5, weight: .bold, design: .monospaced).monospacedDigit())
-                        .foregroundColor(Theme.text)
-                        .lineLimit(1)
+                HStack(spacing: 2.5) {
+                    Text("平仓").font(.system(size: 7.5)).foregroundColor(Theme.dim)
+                    Text("\(Fmt.qty(closeQty))").font(.system(size: 8, weight: .semibold, design: .monospaced).monospacedDigit()).foregroundColor(Theme.text)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.leading, 6)
-
-                Divider()
-                    .frame(height: 18)
-                    .background(Theme.cardBorder)
-
-                VStack(alignment: .center, spacing: 1.5) {
-                    Text("释放保证金")
-                        .font(.system(size: 7.5))
-                        .foregroundColor(Theme.dim)
-                    Text(model.settings.privacyMode ? "••••" : "$\(Fmt.money(freedMargin))")
-                        .font(.system(size: 8.5, weight: .bold, design: .monospaced).monospacedDigit())
-                        .foregroundColor(Theme.text)
-                        .lineLimit(1)
+                Spacer()
+                HStack(spacing: 2.5) {
+                    Text("释放").font(.system(size: 7.5)).foregroundColor(Theme.dim)
+                    Text(model.settings.privacyMode ? "••••" : "$\(Fmt.money(freedMargin))").font(.system(size: 8, weight: .semibold, design: .monospaced).monospacedDigit()).foregroundColor(Theme.text)
                 }
-                .frame(maxWidth: .infinity, alignment: .center)
-
-                Divider()
-                    .frame(height: 18)
-                    .background(Theme.cardBorder)
-
-                VStack(alignment: .trailing, spacing: 1.5) {
-                    Text("预估盈亏")
-                        .font(.system(size: 7.5))
-                        .foregroundColor(Theme.dim)
+                Spacer()
+                HStack(spacing: 2.5) {
+                    Text("预估盈亏").font(.system(size: 7.5)).foregroundColor(Theme.dim)
                     Text(model.settings.privacyMode ? "••••" : "\(Fmt.money(estPnL, signed: true)) U")
-                        .font(.system(size: 8.5, weight: .bold, design: .monospaced).monospacedDigit())
+                        .font(.system(size: 8, weight: .bold, design: .monospaced).monospacedDigit())
                         .foregroundColor(estPnL >= 0 ? Theme.green : Theme.red)
-                        .lineLimit(1)
                 }
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.trailing, 6)
             }
-            .frame(height: 30)
-            .background(RoundedRectangle(cornerRadius: 5).fill(Theme.controlFill.opacity(0.55)))
+            .padding(.horizontal, 8)
+            .frame(height: 20)
+            .background(RoundedRectangle(cornerRadius: 4).fill(Theme.controlFill.opacity(0.45)))
 
             // Order Mode Switcher & Execution Button
             HStack(spacing: 5) {
@@ -2052,29 +1977,32 @@ struct CandlestickChartView: View {
 struct MicroOrderBookView: View {
     let orderBook: OrderBook?
     let isLoading: Bool
+    var showCardContainer: Bool = true
 
     var body: some View {
-        VStack(spacing: 3) {
-            // Header
-            HStack(spacing: 3) {
-                Image(systemName: "chart.bar.doc.horizontal")
-                    .font(.system(size: 8.5))
-                    .foregroundColor(Theme.sub)
-                Text("微型盘口 (Top 5)")
-                    .font(.system(size: 9.5, weight: .semibold))
-                    .foregroundColor(Theme.sub)
-                Spacer()
-                if isLoading && orderBook == nil {
-                    ProgressView()
-                        .controlSize(.small)
-                        .scaleEffect(0.55)
-                } else if let ob = orderBook {
-                    Text(ob.lastUpdated.formatted(date: .omitted, time: .standard))
-                        .font(.system(size: 7.5, design: .monospaced))
-                        .foregroundColor(Theme.dim.opacity(0.7))
+        let content = VStack(spacing: 3) {
+            // Header (only shown when standalone card container)
+            if showCardContainer {
+                HStack(spacing: 3) {
+                    Image(systemName: "chart.bar.doc.horizontal")
+                        .font(.system(size: 8.5))
+                        .foregroundColor(Theme.sub)
+                    Text("微型盘口 (Top 5)")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundColor(Theme.sub)
+                    Spacer()
+                    if isLoading && orderBook == nil {
+                        ProgressView()
+                            .controlSize(.small)
+                            .scaleEffect(0.55)
+                    } else if let ob = orderBook {
+                        Text(ob.lastUpdated.formatted(date: .omitted, time: .standard))
+                            .font(.system(size: 7.5, design: .monospaced))
+                            .foregroundColor(Theme.dim.opacity(0.7))
+                    }
                 }
+                .padding(.bottom, 1)
             }
-            .padding(.bottom, 1)
 
             if let ob = orderBook, !ob.asks.isEmpty, !ob.bids.isEmpty {
                 VStack(spacing: 2) {
@@ -2127,19 +2055,25 @@ struct MicroOrderBookView: View {
                         .font(.system(size: 8.5))
                         .foregroundColor(Theme.dim)
                 }
-                .frame(height: 140)
+                .frame(height: 120)
                 .frame(maxWidth: .infinity)
             }
         }
-        .padding(9)
-        .background(
-            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
-                .fill(Theme.cardFill)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
-                .strokeBorder(Theme.cardBorder, lineWidth: 0.8)
-        )
+
+        if showCardContainer {
+            content
+                .padding(9)
+                .background(
+                    RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                        .fill(Theme.cardFill)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                        .strokeBorder(Theme.cardBorder, lineWidth: 0.8)
+                )
+        } else {
+            content
+        }
     }
 
     private func orderBookRow(level: OrderBookLevel, isBid: Bool) -> some View {
@@ -2147,7 +2081,7 @@ struct MicroOrderBookView: View {
             ZStack(alignment: .trailing) {
                 // Depth Bar from right edge
                 Rectangle()
-                    .fill(isBid ? Theme.green.opacity(0.14) : Theme.red.opacity(0.14))
+                    .fill(isBid ? Theme.green.opacity(0.13) : Theme.red.opacity(0.13))
                     .frame(width: max(0, min(geo.size.width, geo.size.width * CGFloat(level.depthPercent))))
 
                 // Row Text Content
@@ -2165,7 +2099,7 @@ struct MicroOrderBookView: View {
                 .padding(.horizontal, 4)
             }
         }
-        .frame(height: 14)
+        .frame(height: 13.5)
         .cornerRadius(2)
     }
 }
