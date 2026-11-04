@@ -477,6 +477,13 @@ final class OKXAPI {
 
     // MARK: - Networking
 
+    private func isoTimestamp() -> String {
+        let now = Date().addingTimeInterval(Double(timeOffsetMS) / 1000.0)
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.string(from: now)
+    }
+
     private func signedGET(_ path: String, pair: KeyPair, params: [String: String], testnet: Bool) async throws -> Data {
         var queryPath = path
         if !params.isEmpty {
@@ -484,10 +491,7 @@ final class OKXAPI {
             queryPath += "?" + items
         }
 
-        let now = Date().addingTimeInterval(Double(timeOffsetMS) / 1000.0)
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let timestamp = formatter.string(from: now)
+        let timestamp = isoTimestamp()
 
         let method = "GET"
         let body = ""
@@ -522,6 +526,42 @@ final class OKXAPI {
             request.setValue("1", forHTTPHeaderField: "x-simulated-trading")
         }
 
+        return try await perform(request)
+    }
+
+    func closePosition(pair: KeyPair, instId: String, mgnMode: String, posSide: String) async throws -> Data {
+        let body: [String: Any] = [
+            "instId": instId,
+            "mgnMode": mgnMode,
+            "posSide": posSide
+        ]
+        return try await signedPOST("/api/v5/trade/close-position", pair: pair, bodyDict: body)
+    }
+
+    private func signedPOST(_ path: String, pair: KeyPair, bodyDict: [String: Any]) async throws -> Data {
+        let timestamp = isoTimestamp()
+        let bodyData = try JSONSerialization.data(withJSONObject: bodyDict, options: [])
+        let bodyString = String(data: bodyData, encoding: .utf8) ?? ""
+        let signMessage = timestamp + "POST" + path + bodyString
+
+        let secretKey = SymmetricKey(data: Data(pair.secret.utf8))
+        let signatureData = HMAC<SHA256>.authenticationCode(for: Data(signMessage.utf8), using: secretKey)
+        let signature = Data(signatureData).base64EncodedString()
+
+        let url = Self.baseURL.appendingPathComponent(path)
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue(pair.key, forHTTPHeaderField: "OK-ACCESS-KEY")
+        request.setValue(signature, forHTTPHeaderField: "OK-ACCESS-SIGN")
+        request.setValue(timestamp, forHTTPHeaderField: "OK-ACCESS-TIMESTAMP")
+        if let pass = pair.passphrase, !pass.isEmpty {
+            request.setValue(pass, forHTTPHeaderField: "OK-ACCESS-PASSPHRASE")
+        }
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if settings.testnet {
+            request.setValue("1", forHTTPHeaderField: "x-simulated-trading")
+        }
+        request.httpBody = bodyData
         return try await perform(request)
     }
 

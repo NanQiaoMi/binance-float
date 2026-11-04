@@ -239,6 +239,21 @@ final class FloatingPanelController {
 
     var isVisible: Bool { panel.isVisible }
 
+    func snapshot(to path: String) -> Bool {
+        containerView.layoutSubtreeIfNeeded()
+        let bounds = containerView.bounds
+        guard bounds.width > 0 && bounds.height > 0 else { return false }
+        guard let rep = containerView.bitmapImageRepForCachingDisplay(in: bounds) else { return false }
+        containerView.cacheDisplay(in: bounds, to: rep)
+        guard let data = rep.representation(using: .png, properties: [:]) else { return false }
+        do {
+            try data.write(to: URL(fileURLWithPath: path))
+            return true
+        } catch {
+            return false
+        }
+    }
+
     // MARK: - Layout
 
     private var desiredSize: NSSize {

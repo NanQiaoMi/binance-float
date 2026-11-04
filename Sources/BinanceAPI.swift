@@ -361,6 +361,64 @@ final class BinanceAPI {
         return try await perform(request)
     }
 
+    func placeOrder(pair: KeyPair,
+                    symbol: String,
+                    side: String,
+                    type: String,
+                    quantity: Double? = nil,
+                    price: Double? = nil,
+                    stopPrice: Double? = nil,
+                    reduceOnly: Bool = true,
+                    testnet: Bool) async throws -> Data {
+        var params: [String: String] = [
+            "symbol": symbol,
+            "side": side,
+            "type": type,
+            "reduceOnly": reduceOnly ? "true" : "false"
+        ]
+        if let q = quantity, q > 0 {
+            params["quantity"] = Self.formatAPINumber(q)
+        }
+        if let p = price, p > 0 {
+            params["price"] = Self.formatAPINumber(p)
+            params["timeInForce"] = "GTC"
+        }
+        if let sp = stopPrice, sp > 0 {
+            params["stopPrice"] = Self.formatAPINumber(sp)
+        }
+        return try await signedPOST("/fapi/v1/order", pair: pair, params: params, testnet: testnet)
+    }
+
+    private static func formatAPINumber(_ val: Double) -> String {
+        let f = NumberFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.numberStyle = .decimal
+        f.usesGroupingSeparator = false
+        f.minimumFractionDigits = 0
+        f.maximumFractionDigits = 8
+        return f.string(from: NSNumber(value: val)) ?? String(val)
+    }
+
+    private func signedPOST(_ path: String, pair: KeyPair, params: [String: String], testnet: Bool) async throws -> Data {
+        let timestamp = Self.nowMS() + timeOffsetMS
+        var items: [String] = []
+        for (k, v) in params.sorted(by: { $0.key < $1.key }) {
+            items.append("\(k)=\(Self.percentEncode(v))")
+        }
+        items.append("timestamp=\(timestamp)")
+        items.append("recvWindow=5000")
+        let query = items.joined(separator: "&")
+        let signature = Self.hmacSHA256(secret: pair.secret, message: query)
+
+        let base = Self.baseURL(testnet: testnet).appendingPathComponent(path)
+        var request = URLRequest(url: base)
+        request.httpMethod = "POST"
+        request.setValue(pair.key, forHTTPHeaderField: "X-MBX-APIKEY")
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.httpBody = Data((query + "&signature=" + signature).utf8)
+        return try await perform(request)
+    }
+
     private func perform(_ request: URLRequest) async throws -> Data {
         let data: Data
         let response: URLResponse

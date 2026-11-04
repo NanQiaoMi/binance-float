@@ -214,6 +214,56 @@ struct CandleBar: Identifiable, Equatable {
         if latestPrice < low { low = latestPrice }
         close = latestPrice
     }
+
+    /// Computes Simple Moving Average (SMA) over closes for a given period.
+    static func computeSMA(candles: [CandleBar], period: Int) -> [Double?] {
+        guard period > 0 else { return Array(repeating: nil, count: candles.count) }
+        var result: [Double?] = []
+        result.reserveCapacity(candles.count)
+        var runningSum: Double = 0
+        for i in 0..<candles.count {
+            runningSum += candles[i].close
+            if i >= period {
+                runningSum -= candles[i - period].close
+            }
+            if i >= period - 1 {
+                result.append(runningSum / Double(period))
+            } else {
+                result.append(nil)
+            }
+        }
+        return result
+    }
+}
+
+/// Configuration and target prices for Take-Profit and Stop-Loss
+struct TPSLPlan: Equatable {
+    var takeProfitPrice: Double? = nil
+    var stopLossPrice: Double? = nil
+    var takeProfitROE: Double? = nil
+    var stopLossROE: Double? = nil
+
+    /// Computes TP or SL target price given entry price, leverage, side, and desired ROE percent.
+    /// ROE% = (Target - Entry) / Entry * Leverage * 100 for Long
+    /// Target = Entry * (1 + (ROE% / 100) / Leverage) for Long
+    /// For Short: ROE% = (Entry - Target) / Entry * Leverage * 100
+    /// Target = Entry * (1 - (ROE% / 100) / Leverage) for Short
+    static func calculatePrice(entryPrice: Double, leverage: Int, isLong: Bool, targetROE: Double) -> Double {
+        guard entryPrice > 0, leverage > 0 else { return entryPrice }
+        let roeRatio = targetROE / 100.0 / Double(leverage)
+        if isLong {
+            return max(0, entryPrice * (1.0 + roeRatio))
+        } else {
+            return max(0, entryPrice * (1.0 - roeRatio))
+        }
+    }
+
+    /// Computes ROE percent given entry price, leverage, side, and target price.
+    static func calculateROE(entryPrice: Double, targetPrice: Double, leverage: Int, isLong: Bool) -> Double {
+        guard entryPrice > 0, leverage > 0 else { return 0 }
+        let priceDiff = isLong ? (targetPrice - entryPrice) : (entryPrice - targetPrice)
+        return (priceDiff / entryPrice) * Double(leverage) * 100.0
+    }
 }
 
 /// A single price level in the micro orderbook ladder.
