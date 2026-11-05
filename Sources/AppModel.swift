@@ -54,8 +54,19 @@ final class AppModel: ObservableObject {
     @Published var candleInterval: CandleInterval = .m15
     @Published var candleChartStyle: CandleChartStyle = .candle
     @Published var isTradingDrawerExpanded: Bool = false
+    @Published var isChartExpanded: Bool = false
+    @Published var isVolumeTrayExpanded: Bool = (ProcessInfo.processInfo.environment["BNF_VOLUME_TRAY"] == "1")
     @Published var symbolOrderBook: OrderBook? = nil
     @Published var isOrderBookLoading = false
+
+    @Published var customSearchSymbols: [String] = {
+        let saved = UserDefaults.standard.stringArray(forKey: "RecentCustomSymbols") ?? ["BTCUSDT", "ETHUSDT", "SOLUSDT", "DOGEUSDT"]
+        return saved
+    }() {
+        didSet {
+            UserDefaults.standard.set(customSearchSymbols, forKey: "RecentCustomSymbols")
+        }
+    }
 
     @Published var candleFetchLimit: Int = {
         let v = UserDefaults.standard.integer(forKey: "KlineDataVolumeLimit")
@@ -1033,7 +1044,43 @@ final class AppModel: ObservableObject {
                 list.append(s)
             }
         }
+        for s in customSearchSymbols {
+            if !set.contains(s) {
+                set.insert(s)
+                list.append(s)
+            }
+        }
+        if let current = selectedSymbol, !set.contains(current) {
+            set.insert(current)
+            list.append(current)
+        }
         return list
+    }
+
+    @MainActor
+    func selectCustomSymbol(_ input: String) {
+        var clean = input.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard !clean.isEmpty else { return }
+        if settings.exchange == .binance {
+            if !clean.contains("USDT") && !clean.contains("USD") && !clean.contains("BUSD") {
+                clean += "USDT"
+            }
+        } else if settings.exchange == .okx {
+            if !clean.contains("-") {
+                if !clean.contains("USDT") {
+                    clean = "\(clean)-USDT-SWAP"
+                } else {
+                    let base = clean.replacingOccurrences(of: "USDT", with: "")
+                    clean = "\(base)-USDT-SWAP"
+                }
+            }
+        }
+        customSearchSymbols.removeAll { $0 == clean }
+        customSearchSymbols.insert(clean, at: 0)
+        if customSearchSymbols.count > 16 {
+            customSearchSymbols = Array(customSearchSymbols.prefix(16))
+        }
+        selectedSymbol = clean
     }
 
     var allTrackedSymbols: Set<String> {
