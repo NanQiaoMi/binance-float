@@ -65,6 +65,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
+        if CommandLine.arguments.contains("--expand-trade") || ProcessInfo.processInfo.environment["BNF_EXPAND_TRADE"] == "1" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                self?.model.isTradingDrawerExpanded = true
+                self?.panelController.syncLayout(animated: false)
+            }
+        }
+        if CommandLine.arguments.contains("--volume-tray") || ProcessInfo.processInfo.environment["BNF_VOLUME_TRAY"] == "1" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                self?.model.isVolumeTrayExpanded = true
+                self?.panelController.syncLayout(animated: false)
+            }
+        }
+        if CommandLine.arguments.contains("--chart-expand") || ProcessInfo.processInfo.environment["BNF_CHART_EXPAND"] == "1" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                self?.model.isChartExpanded = true
+                self?.panelController.syncLayout(animated: false)
+            }
+        }
+
         if CommandLine.arguments.contains("--settings") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
                 self?.settingsController.show()

@@ -104,6 +104,18 @@ final class FloatingPanelController {
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.syncLayout(animated: true) }
             .store(in: &cancellables)
+        model.$isChartExpanded
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.syncLayout(animated: true) }
+            .store(in: &cancellables)
+        model.$isVolumeTrayExpanded
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.syncLayout(animated: true) }
+            .store(in: &cancellables)
+        model.$orderBookDepthLimit
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.syncLayout(animated: true) }
+            .store(in: &cancellables)
 
     }
 
@@ -263,7 +275,13 @@ final class FloatingPanelController {
     private var desiredSize: NSSize {
         if model.selectedSymbol != nil {
             let showTrading = model.settings.enableQuickTrading && model.isTradingDrawerExpanded
-            let h = WidgetMetrics.detailHeight(showTrading: showTrading)
+            let is10Depth = (model.orderBookDepthLimit == 10)
+            let h = WidgetMetrics.detailHeight(
+                showTrading: showTrading,
+                isChartExpanded: model.isChartExpanded,
+                isVolumeTrayExpanded: model.isVolumeTrayExpanded,
+                is10Depth: is10Depth
+            )
             return NSSize(width: WidgetMetrics.expandedWidth, height: h)
         }
         if model.settings.compact {

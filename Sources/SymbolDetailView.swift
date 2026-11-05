@@ -29,8 +29,16 @@ struct SymbolDetailView: View {
     @State private var hoveredCandle: CandleBar? = nil
     @State private var pulseWarning: Bool = false
     @AppStorage("KlineVisibleZoomBars") private var candleZoomBars: Int = 48
-    @State private var isVolumeTrayExpanded: Bool = (ProcessInfo.processInfo.environment["BNF_VOLUME_TRAY"] == "1")
-    @State private var isChartExpanded: Bool = false
+    private var isVolumeTrayExpanded: Bool {
+        get { model.isVolumeTrayExpanded }
+        nonmutating set { model.isVolumeTrayExpanded = newValue }
+    }
+    private var isChartExpanded: Bool {
+        get { model.isChartExpanded }
+        nonmutating set { model.isChartExpanded = newValue }
+    }
+    @State private var isSymbolSearchOpen: Bool = (ProcessInfo.processInfo.environment["BNF_SEARCH"] == "1")
+    @State private var symbolSearchText: String = ""
     @State private var middleTab: MiddleTab = (ProcessInfo.processInfo.environment["BNF_MIDDLE_TAB"] == "orderbook") ? .orderbook : .risk
     @State private var showEnableTradingDialog: Bool = false
 
@@ -67,6 +75,10 @@ struct SymbolDetailView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+            if isSymbolSearchOpen {
+                symbolSearchSheetContent
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 6) {
                     integratedHeroCard
@@ -76,7 +88,7 @@ struct SymbolDetailView: View {
                 }
                 .padding(.horizontal, 14)
                 .padding(.top, 4)
-                .padding(.bottom, 8)
+                .padding(.bottom, 14)
             }
         }
         .frame(width: WidgetMetrics.expandedWidth)
@@ -251,10 +263,8 @@ struct SymbolDetailView: View {
                     model.togglePrivacy()
                 }
 
-                if let position {
-                    IconButton(symbol: "arrow.up.forward.app", help: "在浏览器中打开交易终端") {
-                        openTradeURL(for: position)
-                    }
+                IconButton(symbol: "arrow.up.forward.app", help: "在浏览器中打开交易终端") {
+                    openTradeURL(symbol: symbol)
                 }
 
                 IconButton(symbol: "xmark", help: "关闭详情") {
@@ -291,19 +301,37 @@ struct SymbolDetailView: View {
             .disabled(count <= 1)
             .help("上一个持仓 (按 ← 或 [ )")
 
-            HStack(spacing: 3) {
-                Text("\(currentIndex + 1)/\(max(1, count))")
-                    .font(.system(size: 9, weight: .bold, design: .monospaced))
-                    .foregroundColor(Theme.sub)
-                
-                Text(symbol)
-                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                    .foregroundColor(Theme.text)
-                    .lineLimit(1)
+            Button {
+                withAnimation(.spring(response: 0.22, dampingFraction: 0.82)) {
+                    isSymbolSearchOpen.toggle()
+                }
+            } label: {
+                HStack(spacing: 3.5) {
+                    Text("\(currentIndex + 1)/\(max(1, count))")
+                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                        .foregroundColor(Theme.sub)
+                    
+                    Text(symbol)
+                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .foregroundColor(isSymbolSearchOpen ? Theme.blue : Theme.text)
+                        .lineLimit(1)
+
+                    Image(systemName: isSymbolSearchOpen ? "chevron.up" : "magnifyingglass")
+                        .font(.system(size: 7, weight: .bold))
+                        .foregroundColor(isSymbolSearchOpen ? Theme.blue : Theme.dim)
+                }
+                .padding(.horizontal, 6.5)
+                .padding(.vertical, 2.5)
+                .background(
+                    Capsule().fill(isSymbolSearchOpen ? Theme.blue.opacity(0.12) : Theme.controlFill.opacity(0.85))
+                )
+                .overlay(
+                    Capsule().strokeBorder(isSymbolSearchOpen ? AnyShapeStyle(Theme.blue.opacity(0.35)) : AnyShapeStyle(Theme.cardBorder), lineWidth: 0.6)
+                )
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2.5)
-            .background(Capsule().fill(Theme.controlFill.opacity(0.85)))
+            .buttonStyle(.plain)
+            .help("点击搜索并切换任意币种 (支持按需懒加载)")
 
             Button {
                 withAnimation(.easeInOut(duration: 0.15)) {
@@ -319,6 +347,149 @@ struct SymbolDetailView: View {
             .buttonStyle(.plain)
             .disabled(count <= 1)
             .help("下一个持仓 (按 → 或 ] )")
+        }
+    }
+
+    private var symbolSearchSheetContent: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            // Search Input Row
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundColor(Theme.dim)
+
+                TextField("输入币种快速拉取 (如 DOGE, SOL, PEPE, BTC)...", text: $symbolSearchText)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .foregroundColor(Theme.text)
+                    .onSubmit {
+                        submitSymbolSearch()
+                    }
+
+                if !symbolSearchText.isEmpty {
+                    Button {
+                        symbolSearchText = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 10))
+                            .foregroundColor(Theme.dim)
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        submitSymbolSearch()
+                    } label: {
+                        Text("直达")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundColor(Theme.blue)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Capsule().fill(Theme.blue.opacity(0.14)))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Theme.controlFill))
+
+            // Popular Hot Contracts Quick Chips
+            VStack(alignment: .leading, spacing: 3.5) {
+                Text("热门主流 / 合约一键拉取 (按需懒加载)")
+                    .font(.system(size: 7.5, weight: .bold))
+                    .foregroundColor(Theme.dim)
+
+                let hotCoins = ["BTC", "ETH", "SOL", "BNB", "DOGE", "SUI", "PEPE", "XRP", "APT", "NEAR"]
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 4) {
+                        ForEach(hotCoins, id: \.self) { coin in
+                            let isCurrent = symbol.uppercased().hasPrefix(coin)
+                            Button {
+                                withAnimation(.easeInOut(duration: 0.15)) {
+                                    model.selectCustomSymbol(coin)
+                                    isSymbolSearchOpen = false
+                                    symbolSearchText = ""
+                                }
+                            } label: {
+                                Text(coin)
+                                    .font(.system(size: 8, weight: isCurrent ? .bold : .medium, design: .rounded))
+                                    .foregroundColor(isCurrent ? Theme.blue : Theme.text)
+                                    .padding(.horizontal, 6)
+                                    .frame(height: 19)
+                                    .background(
+                                        Capsule().fill(isCurrent ? Theme.blue.opacity(0.14) : Theme.controlFill)
+                                    )
+                                    .overlay(
+                                        Capsule().strokeBorder(isCurrent ? AnyShapeStyle(Theme.blue.opacity(0.3)) : AnyShapeStyle(Theme.cardBorder), lineWidth: 0.5)
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+
+            // Recent Custom Symbols
+            if !model.customSearchSymbols.isEmpty {
+                VStack(alignment: .leading, spacing: 3.5) {
+                    HStack {
+                        Text("最近浏览")
+                            .font(.system(size: 7.5, weight: .bold))
+                            .foregroundColor(Theme.dim)
+                        Spacer()
+                    }
+
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 4) {
+                            ForEach(model.customSearchSymbols, id: \.self) { sym in
+                                let isCurrent = (symbol == sym)
+                                Button {
+                                    withAnimation(.easeInOut(duration: 0.15)) {
+                                        model.selectCustomSymbol(sym)
+                                        isSymbolSearchOpen = false
+                                        symbolSearchText = ""
+                                    }
+                                } label: {
+                                    HStack(spacing: 3) {
+                                        Text(sym)
+                                            .font(.system(size: 8, weight: isCurrent ? .bold : .medium, design: .rounded))
+                                            .foregroundColor(isCurrent ? Theme.blue : Theme.text)
+                                    }
+                                    .padding(.horizontal, 6)
+                                    .frame(height: 19)
+                                    .background(
+                                        Capsule().fill(isCurrent ? Theme.blue.opacity(0.14) : Theme.controlFill)
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(Theme.cardFill)
+                .shadow(color: Color.black.opacity(0.04), radius: 3, y: 1)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .strokeBorder(Theme.cardBorder, lineWidth: 0.8)
+        )
+        .padding(.horizontal, 14)
+        .padding(.bottom, 4)
+    }
+
+    private func submitSymbolSearch() {
+        let clean = symbolSearchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        withAnimation(.easeInOut(duration: 0.15)) {
+            model.selectCustomSymbol(clean)
+            isSymbolSearchOpen = false
+            symbolSearchText = ""
         }
     }
 
@@ -777,39 +948,38 @@ struct SymbolDetailView: View {
 
     // MARK: - In-Card Data Volume Tray View
 
+    // MARK: - In-Card Data Volume Tray View (Refined Ultra-Compact Single Row)
+
     private var dataVolumeTrayContent: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            // Row 1: Quick Presets (24, 48, 96, 160, 300, 全部)
-            HStack(spacing: 3) {
-                Text("可视")
-                    .font(.system(size: 8, weight: .bold))
-                    .foregroundColor(Theme.dim)
-                    .frame(width: 22, alignment: .leading)
+        HStack(spacing: 5) {
+            // Presets
+            let presets: [(label: String, count: Int)] = [
+                ("30", 30),
+                ("60", 60),
+                ("120", 120),
+                ("300", 300),
+                ("1000", 1000)
+            ]
 
-                let presets: [(label: String, count: Int)] = [
-                    ("24", 24),
-                    ("48", 48),
-                    ("96", 96),
-                    ("160", 160),
-                    ("300", 300),
-                    ("全部", max(32, model.symbolCandles.count))
-                ]
-
+            HStack(spacing: 2.5) {
                 ForEach(presets, id: \.label) { p in
-                    let isSelected = (candleZoomBars == p.count) || (p.label == "全部" && candleZoomBars >= model.symbolCandles.count)
+                    let isSelected = (candleZoomBars == p.count)
                     Button {
                         withAnimation(.easeInOut(duration: 0.12)) {
-                            candleZoomBars = min(p.count, max(16, model.symbolCandles.count))
+                            if p.count > model.candleFetchLimit {
+                                model.candleFetchLimit = min(1000, p.count)
+                            }
+                            candleZoomBars = p.count
                         }
                     } label: {
                         Text(p.label)
                             .font(.system(size: 8, weight: isSelected ? .bold : .medium, design: .monospaced).monospacedDigit())
                             .foregroundColor(isSelected ? Theme.blue : Theme.text)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 19)
+                            .padding(.horizontal, 4.5)
+                            .frame(height: 18)
                             .background(
-                                RoundedRectangle(cornerRadius: 3.5, style: .continuous)
-                                    .fill(isSelected ? Theme.blue.opacity(0.14) : Theme.controlFill)
+                                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                    .fill(isSelected ? Theme.blue.opacity(0.15) : Theme.controlFill)
                             )
                             .contentShape(Rectangle())
                     }
@@ -817,83 +987,63 @@ struct SymbolDetailView: View {
                 }
             }
 
-            // Row 2: Precision Slider
-            HStack(spacing: 5) {
-                Text("微调")
-                    .font(.system(size: 8, weight: .bold))
-                    .foregroundColor(Theme.dim)
-                    .frame(width: 22, alignment: .leading)
+            Rectangle()
+                .fill(Theme.separator)
+                .frame(width: 0.5, height: 11)
 
-                Text("16")
-                    .font(.system(size: 7.5, design: .monospaced).monospacedDigit())
-                    .foregroundColor(Theme.dim)
-
-                Slider(
-                    value: Binding<Double>(
-                        get: { Double(min(candleZoomBars, max(16, model.symbolCandles.count))) },
-                        set: { candleZoomBars = Int($0) }
-                    ),
-                    in: 16...Double(max(32, model.symbolCandles.count)),
-                    step: 1
-                )
-                .controlSize(.mini)
-
-                Text("\(model.symbolCandles.count)")
-                    .font(.system(size: 7.5, design: .monospaced).monospacedDigit())
-                    .foregroundColor(Theme.dim)
-
-                Text("\(min(candleZoomBars, max(1, model.symbolCandles.count)))根")
-                    .font(.system(size: 8, weight: .bold, design: .monospaced).monospacedDigit())
-                    .foregroundColor(Theme.blue)
-                    .frame(width: 32, alignment: .trailing)
-            }
-
-            // Row 3: Fetch Data Depth
-            HStack(spacing: 3) {
-                Text("拉取")
-                    .font(.system(size: 8, weight: .bold))
-                    .foregroundColor(Theme.dim)
-                    .frame(width: 22, alignment: .leading)
-
-                let fetchLimits = [100, 300, 500, 1000]
-                ForEach(fetchLimits, id: \.self) { lim in
-                    let isSelected = (model.candleFetchLimit == lim)
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.15)) {
-                            model.candleFetchLimit = lim
+            // Precision Mini Slider
+            Slider(
+                value: Binding<Double>(
+                    get: { Double(candleZoomBars) },
+                    set: {
+                        let val = Int($0)
+                        if val > model.candleFetchLimit {
+                            model.candleFetchLimit = min(1000, val + 100)
                         }
-                    } label: {
-                        Text("\(lim)根")
-                            .font(.system(size: 8, weight: isSelected ? .bold : .medium, design: .monospaced).monospacedDigit())
-                            .foregroundColor(isSelected ? Theme.blue : Theme.text)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 19)
-                            .background(
-                                RoundedRectangle(cornerRadius: 3.5, style: .continuous)
-                                    .fill(isSelected ? Theme.blue.opacity(0.14) : Theme.controlFill)
-                            )
-                            .contentShape(Rectangle())
+                        candleZoomBars = val
                     }
-                    .buttonStyle(.plain)
-                }
+                ),
+                in: 16...Double(max(100, model.candleFetchLimit)),
+                step: 1
+            )
+            .controlSize(.mini)
 
-                if model.isCandlesLoading {
-                    ProgressView()
-                        .controlSize(.small)
-                        .scaleEffect(0.5)
-                        .frame(width: 14)
-                }
+            Text("\(candleZoomBars)根")
+                .font(.system(size: 8, weight: .bold, design: .monospaced).monospacedDigit())
+                .foregroundColor(Theme.blue)
+                .frame(width: 32, alignment: .trailing)
+
+            if model.isCandlesLoading {
+                ProgressView()
+                    .controlSize(.small)
+                    .scaleEffect(0.45)
+                    .frame(width: 12)
             }
+
+            // Close button
+            Button {
+                withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) {
+                    model.isVolumeTrayExpanded = false
+                }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 6.5, weight: .bold))
+                    .foregroundColor(Theme.dim)
+                    .frame(width: 15, height: 15)
+                    .background(Circle().fill(Theme.controlFill))
+            }
+            .buttonStyle(.plain)
+            .help("收起调节栏")
         }
         .padding(.horizontal, 6)
-        .padding(.vertical, 5)
+        .padding(.vertical, 3.5)
         .background(
             RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .fill(Color.black.opacity(0.025))
+                .fill(Theme.controlFill.opacity(0.6))
         )
         .overlay(
             RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .strokeBorder(Theme.cardBorder, lineWidth: 0.6)
+                .strokeBorder(Theme.cardBorder, lineWidth: 0.5)
         )
     }
 
@@ -1189,7 +1339,36 @@ struct SymbolDetailView: View {
 
     private var tradingSection: some View {
         VStack(spacing: 6) {
-            if !model.settings.enableQuickTrading {
+            if position == nil {
+                // When watching a custom symbol without position: Clean, informative footer
+                HStack(spacing: 6) {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.15)) {
+                            model.toggleWatchlist(symbol)
+                        }
+                    } label: {
+                        HStack(spacing: 3.5) {
+                            Image(systemName: model.isWatched(symbol) ? "star.fill" : "star")
+                                .font(.system(size: 8))
+                                .foregroundColor(model.isWatched(symbol) ? Theme.amber : Theme.sub)
+                            Text(model.isWatched(symbol) ? "已在自选关注" : "加入自选关注")
+                                .font(.system(size: 8.5, weight: .medium))
+                                .foregroundColor(Theme.sub)
+                        }
+                        .padding(.horizontal, 8)
+                        .frame(height: 22)
+                        .background(Capsule().fill(Theme.controlFill))
+                    }
+                    .buttonStyle(.plain)
+                    .help("将 \(symbol) 加入自选盯盘列表")
+
+                    Spacer()
+
+                    externalTerminalLink
+                }
+                .padding(.horizontal, 2)
+                .padding(.top, 2)
+            } else if !model.settings.enableQuickTrading {
                 // When Quick Trading is disabled: Clean, compact footer
                 HStack(spacing: 6) {
                     Button {
@@ -1267,9 +1446,7 @@ struct SymbolDetailView: View {
 
     private var externalTerminalLink: some View {
         Button {
-            if let pos = position {
-                openTradeURL(for: pos)
-            }
+            openTradeURL(symbol: symbol)
         } label: {
             HStack(spacing: 2.5) {
                 Text("在 \(model.settings.exchange.displayName) 打开完整交易终端")
@@ -1805,19 +1982,23 @@ struct SymbolDetailView: View {
         return "安全"
     }
 
-    private func openTradeURL(for pos: Position) {
+    private func openTradeURL(symbol: String) {
         let isTestnet = model.settings.testnet
         let isOKX = model.settings.exchange == .okx
         let urlString: String
         if isOKX {
-            let sym = pos.symbol.lowercased()
+            let sym = symbol.lowercased()
             urlString = isTestnet ? "https://www.okx.com/zh-hans/trade-swap/\(sym)?demo=1" : "https://www.okx.com/zh-hans/trade-swap/\(sym)"
         } else {
-            urlString = isTestnet ? "https://testnet.binancefuture.com/en/futures/\(pos.symbol)" : "https://www.binance.com/zh-CN/futures/\(pos.symbol)"
+            urlString = isTestnet ? "https://testnet.binancefuture.com/en/futures/\(symbol)" : "https://www.binance.com/zh-CN/futures/\(symbol)"
         }
         if let url = URL(string: urlString) {
             NSWorkspace.shared.open(url)
         }
+    }
+
+    private func openTradeURL(for pos: Position) {
+        openTradeURL(symbol: pos.symbol)
     }
 
     private func copyPositionInfo(_ pos: Position) {
