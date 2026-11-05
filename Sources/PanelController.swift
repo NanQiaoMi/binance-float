@@ -273,14 +273,16 @@ final class FloatingPanelController {
     // MARK: - Layout
 
     private var desiredSize: NSSize {
-        if model.selectedSymbol != nil {
-            let showTrading = model.settings.enableQuickTrading && model.isTradingDrawerExpanded
+        if let sym = model.selectedSymbol {
+            let hasPosition = model.portfolio?.positions.contains(where: { $0.symbol == sym }) ?? false
+            let showTrading = model.settings.enableQuickTrading && model.isTradingDrawerExpanded && hasPosition
             let is10Depth = (model.orderBookDepthLimit == 10)
             let h = WidgetMetrics.detailHeight(
                 showTrading: showTrading,
                 isChartExpanded: model.isChartExpanded,
                 isVolumeTrayExpanded: model.isVolumeTrayExpanded,
-                is10Depth: is10Depth
+                is10Depth: is10Depth,
+                hasPosition: hasPosition
             )
             return NSSize(width: WidgetMetrics.expandedWidth, height: h)
         }

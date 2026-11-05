@@ -53,11 +53,12 @@ final class AppModel: ObservableObject {
     @Published var isCandlesLoading = false
     @Published var candleInterval: CandleInterval = .m15
     @Published var candleChartStyle: CandleChartStyle = .candle
-    @Published var isTradingDrawerExpanded: Bool = false
+    @Published var isTradingDrawerExpanded: Bool = (ProcessInfo.processInfo.environment["BNF_TRADING_DRAWER"] == "1")
     @Published var isChartExpanded: Bool = false
     @Published var isVolumeTrayExpanded: Bool = (ProcessInfo.processInfo.environment["BNF_VOLUME_TRAY"] == "1")
     @Published var symbolOrderBook: OrderBook? = nil
     @Published var isOrderBookLoading = false
+    @Published var symbolFetchError: String? = nil
 
     @Published var customSearchSymbols: [String] = {
         let saved = UserDefaults.standard.stringArray(forKey: "RecentCustomSymbols") ?? ["BTCUSDT", "ETHUSDT", "SOLUSDT", "DOGEUSDT"]
@@ -897,17 +898,37 @@ final class AppModel: ObservableObject {
             do {
                 let ticker: MarketTicker
                 if self.settings.exchange == .binance {
-                    ticker = try await self.binanceAPI.fetchTicker(symbol: symbol, testnet: self.settings.testnet)
+                    do {
+                        ticker = try await self.binanceAPI.fetchTicker(symbol: symbol, testnet: self.settings.testnet)
+                    } catch {
+                        // Fallback check: Binance Futures meme coins often require 1000 or 1000000 prefix
+                        if !symbol.hasPrefix("1000") && !symbol.hasPrefix("1000000") {
+                            let fallback = "1000\(symbol)"
+                            if let fallbackTicker = try? await self.binanceAPI.fetchTicker(symbol: fallback, testnet: self.settings.testnet) {
+                                ticker = fallbackTicker
+                                self.selectedSymbol = fallback
+                                self.updateCustomSymbol(fallback)
+                            } else {
+                                throw error
+                            }
+                        } else {
+                            throw error
+                        }
+                    }
                 } else {
                     ticker = try await self.okxAPI.fetchTicker(symbol: symbol, testnet: self.settings.testnet)
                 }
-                guard !Task.isCancelled, self.selectedSymbol == symbol else { return }
+                guard !Task.isCancelled, self.selectedSymbol == symbol || self.selectedSymbol == "1000\(symbol)" else { return }
                 self.selectedTicker = ticker
+                self.symbolFetchError = nil
                 self.isTickerLoading = false
                 RiskAlertEngine.shared.checkFunding(symbol: symbol, fundingRate: ticker.fundingRate, nextFundingTime: ticker.nextFundingTime, settings: self.settings)
             } catch {
                 guard !Task.isCancelled, self.selectedSymbol == symbol else { return }
                 self.isTickerLoading = false
+                if self.selectedTicker == nil {
+                    self.symbolFetchError = "未找到 \(symbol) 的市场数据，请检查币种名称是否正确"
+                }
             }
         }
     }
@@ -924,16 +945,35 @@ final class AppModel: ObservableObject {
             do {
                 let bars: [CandleBar]
                 if self.settings.exchange == .binance {
-                    bars = try await self.binanceAPI.fetchCandles(symbol: symbol, interval: inter, limit: reqLimit, testnet: self.settings.testnet)
+                    do {
+                        bars = try await self.binanceAPI.fetchCandles(symbol: symbol, interval: inter, limit: reqLimit, testnet: self.settings.testnet)
+                    } catch {
+                        if !symbol.hasPrefix("1000") && !symbol.hasPrefix("1000000") {
+                            let fallback = "1000\(symbol)"
+                            if let fallbackBars = try? await self.binanceAPI.fetchCandles(symbol: fallback, interval: inter, limit: reqLimit, testnet: self.settings.testnet), !fallbackBars.isEmpty {
+                                bars = fallbackBars
+                                self.selectedSymbol = fallback
+                                self.updateCustomSymbol(fallback)
+                            } else {
+                                throw error
+                            }
+                        } else {
+                            throw error
+                        }
+                    }
                 } else {
                     bars = try await self.okxAPI.fetchCandles(symbol: symbol, interval: inter, limit: min(100, reqLimit), testnet: self.settings.testnet)
                 }
-                guard !Task.isCancelled, self.selectedSymbol == symbol else { return }
+                guard !Task.isCancelled, self.selectedSymbol == symbol || self.selectedSymbol == "1000\(symbol)" else { return }
                 self.symbolCandles = bars
+                self.symbolFetchError = nil
                 self.isCandlesLoading = false
             } catch {
                 guard !Task.isCancelled, self.selectedSymbol == symbol else { return }
                 self.isCandlesLoading = false
+                if self.symbolCandles.isEmpty {
+                    self.symbolFetchError = "未找到 \(symbol) 的 K 线数据"
+                }
             }
         }
     }
@@ -954,15 +994,21 @@ final class AppModel: ObservableObject {
         orderBookTimer?.invalidate()
         orderBookTimer = nil
 
+        symbolFetchError = nil
+        selectedTicker = nil
+        symbolCandles = []
+        symbolOrderBook = nil
+
         guard let symbol else {
-            selectedTicker = nil
             isTickerLoading = false
-            symbolCandles = []
             isCandlesLoading = false
-            symbolOrderBook = nil
             isOrderBookLoading = false
             return
         }
+
+        isTickerLoading = true
+        isCandlesLoading = true
+        isOrderBookLoading = true
 
         fetchSelectedTicker(symbol: symbol)
         fetchSymbolCandles(symbol: symbol)
@@ -1057,30 +1103,62 @@ final class AppModel: ObservableObject {
         return list
     }
 
-    @MainActor
-    func selectCustomSymbol(_ input: String) {
+    static func normalizedSymbol(_ input: String, for exchange: Exchange) -> String {
         var clean = input.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        guard !clean.isEmpty else { return }
-        if settings.exchange == .binance {
-            if !clean.contains("USDT") && !clean.contains("USD") && !clean.contains("BUSD") {
+        guard !clean.isEmpty else { return "" }
+        if exchange == .binance {
+            clean = clean.replacingOccurrences(of: "-", with: "")
+            clean = clean.replacingOccurrences(of: "_", with: "")
+            clean = clean.replacingOccurrences(of: " ", with: "")
+
+            var base = clean
+            if base.hasSuffix("USDT") {
+                base = String(base.dropLast(4))
+            } else if base.hasSuffix("BUSD") || base.hasSuffix("USDC") {
+                base = String(base.dropLast(4))
+            }
+
+            let meme1000: Set<String> = [
+                "PEPE", "SHIB", "BONK", "FLOKI", "SATS", "RATS", "CAT",
+                "CHEEMS", "WHY", "XEC", "LUNC", "X"
+            ]
+            let meme1000000: Set<String> = ["MOG", "BOB"]
+
+            if meme1000000.contains(base) && !base.hasPrefix("1000000") {
+                clean = "1000000\(base)USDT"
+            } else if meme1000.contains(base) && !base.hasPrefix("1000") {
+                clean = "1000\(base)USDT"
+            } else if !clean.hasSuffix("USDT") && !clean.hasSuffix("USDC") && !clean.hasSuffix("BUSD") {
                 clean += "USDT"
             }
-        } else if settings.exchange == .okx {
+        } else if exchange == .okx {
             if !clean.contains("-") {
-                if !clean.contains("USDT") {
-                    clean = "\(clean)-USDT-SWAP"
-                } else {
-                    let base = clean.replacingOccurrences(of: "USDT", with: "")
-                    clean = "\(base)-USDT-SWAP"
+                var base = clean
+                if base.hasSuffix("USDT") {
+                    base = String(base.dropLast(4))
                 }
+                clean = "\(base)-USDT-SWAP"
             }
         }
-        customSearchSymbols.removeAll { $0 == clean }
-        customSearchSymbols.insert(clean, at: 0)
+        return clean
+    }
+
+    @MainActor
+    func selectCustomSymbol(_ input: String) {
+        let clean = Self.normalizedSymbol(input, for: settings.exchange)
+        guard !clean.isEmpty else { return }
+        updateCustomSymbol(clean)
+        selectedSymbol = clean
+    }
+
+    @MainActor
+    func updateCustomSymbol(_ symbol: String) {
+        customSearchSymbols.removeAll { $0 == symbol }
+        customSearchSymbols.insert(symbol, at: 0)
         if customSearchSymbols.count > 16 {
             customSearchSymbols = Array(customSearchSymbols.prefix(16))
         }
-        selectedSymbol = clean
+        UserDefaults.standard.set(customSearchSymbols, forKey: "RecentCustomSymbols")
     }
 
     var allTrackedSymbols: Set<String> {

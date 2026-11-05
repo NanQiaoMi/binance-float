@@ -88,7 +88,7 @@ struct SymbolDetailView: View {
                 }
                 .padding(.horizontal, 14)
                 .padding(.top, 4)
-                .padding(.bottom, 14)
+                .padding(.bottom, (position != nil && model.isTradingDrawerExpanded && model.settings.enableQuickTrading) ? 14 : 8)
             }
         }
         .frame(width: WidgetMetrics.expandedWidth)
@@ -126,36 +126,28 @@ struct SymbolDetailView: View {
                     .keyboardShortcut("c", modifiers: [])
                 }
                 Group {
-                    // K-Line Zoom Shortcuts
+                    // K-Line Zoom Shortcuts (Instant 120 FPS scaling without animation interpolation)
                     Button("") {
-                        withAnimation(.easeInOut(duration: 0.12)) {
-                            let step = candleZoomBars <= 50 ? 8 : (candleZoomBars <= 120 ? 16 : 32)
-                            candleZoomBars = max(16, candleZoomBars - step)
-                        }
+                        let step = candleZoomBars <= 50 ? 8 : (candleZoomBars <= 120 ? 16 : 32)
+                        candleZoomBars = max(16, candleZoomBars - step)
                     }
                     .keyboardShortcut("=", modifiers: [])
 
                     Button("") {
-                        withAnimation(.easeInOut(duration: 0.12)) {
-                            let step = candleZoomBars <= 50 ? 8 : (candleZoomBars <= 120 ? 16 : 32)
-                            candleZoomBars = max(16, candleZoomBars - step)
-                        }
+                        let step = candleZoomBars <= 50 ? 8 : (candleZoomBars <= 120 ? 16 : 32)
+                        candleZoomBars = max(16, candleZoomBars - step)
                     }
                     .keyboardShortcut("+", modifiers: [])
 
                     Button("") {
-                        withAnimation(.easeInOut(duration: 0.12)) {
-                            let step = candleZoomBars < 50 ? 8 : (candleZoomBars < 120 ? 16 : 32)
-                            let total = max(32, model.symbolCandles.count)
-                            candleZoomBars = min(total, candleZoomBars + step)
-                        }
+                        let step = candleZoomBars < 50 ? 8 : (candleZoomBars < 120 ? 16 : 32)
+                        let total = max(32, model.symbolCandles.count)
+                        candleZoomBars = min(total, candleZoomBars + step)
                     }
                     .keyboardShortcut("-", modifiers: [])
 
                     Button("") {
-                        withAnimation(.easeInOut(duration: 0.12)) {
-                            candleZoomBars = 48
-                        }
+                        candleZoomBars = 48
                     }
                     .keyboardShortcut("0", modifiers: [])
 
@@ -772,10 +764,8 @@ struct SymbolDetailView: View {
                 HStack(spacing: 1.5) {
                     // Minus: Decrease visible bars (zoom in)
                     Button {
-                        withAnimation(.easeInOut(duration: 0.12)) {
-                            let step = candleZoomBars <= 40 ? 8 : (candleZoomBars <= 100 ? 16 : 32)
-                            candleZoomBars = max(16, candleZoomBars - step)
-                        }
+                        let step = candleZoomBars <= 40 ? 8 : (candleZoomBars <= 100 ? 16 : 32)
+                        candleZoomBars = max(16, candleZoomBars - step)
                     } label: {
                         Image(systemName: "minus")
                             .font(.system(size: 7, weight: .bold))
@@ -812,11 +802,9 @@ struct SymbolDetailView: View {
 
                     // Plus: Increase visible bars (zoom out)
                     Button {
-                        withAnimation(.easeInOut(duration: 0.12)) {
-                            let step = candleZoomBars < 40 ? 8 : (candleZoomBars < 100 ? 16 : 32)
-                            let total = max(32, model.symbolCandles.count)
-                            candleZoomBars = min(total, candleZoomBars + step)
-                        }
+                        let step = candleZoomBars < 40 ? 8 : (candleZoomBars < 100 ? 16 : 32)
+                        let total = max(32, model.symbolCandles.count)
+                        candleZoomBars = min(total, candleZoomBars + step)
                     } label: {
                         Image(systemName: "plus")
                             .font(.system(size: 7, weight: .bold))
@@ -890,7 +878,37 @@ struct SymbolDetailView: View {
             crosshairHUD
 
             // 3. Chart Canvas
-            if !visibleCandles.isEmpty {
+            if let error = model.symbolFetchError {
+                VStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 16))
+                        .foregroundColor(Theme.amber)
+                    Text(error)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundColor(Theme.sub)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 16)
+                    Button {
+                        model.fetchSelectedTicker(symbol: symbol)
+                        model.fetchSymbolCandles(symbol: symbol)
+                        model.fetchSelectedOrderBook(symbol: symbol)
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 8, weight: .bold))
+                            Text("重试拉取")
+                                .font(.system(size: 9.5, weight: .semibold))
+                        }
+                        .foregroundColor(Theme.blue)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(Theme.blue.opacity(0.12)))
+                    }
+                    .buttonStyle(.plain)
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: chartHeight)
+            } else if !visibleCandles.isEmpty {
                 if model.candleChartStyle == .candle {
                     CandlestickChartView(candles: visibleCandles,
                                          entryPrice: position?.entryPrice ?? 0,
@@ -946,13 +964,11 @@ struct SymbolDetailView: View {
         )
     }
 
-    // MARK: - In-Card Data Volume Tray View
-
     // MARK: - In-Card Data Volume Tray View (Refined Ultra-Compact Single Row)
 
     private var dataVolumeTrayContent: some View {
         HStack(spacing: 5) {
-            // Presets
+            // Presets (Instant 120 FPS range switching)
             let presets: [(label: String, count: Int)] = [
                 ("30", 30),
                 ("60", 60),
@@ -965,12 +981,10 @@ struct SymbolDetailView: View {
                 ForEach(presets, id: \.label) { p in
                     let isSelected = (candleZoomBars == p.count)
                     Button {
-                        withAnimation(.easeInOut(duration: 0.12)) {
-                            if p.count > model.candleFetchLimit {
-                                model.candleFetchLimit = min(1000, p.count)
-                            }
-                            candleZoomBars = p.count
+                        if p.count > model.candleFetchLimit {
+                            model.candleFetchLimit = min(1000, p.count)
                         }
+                        candleZoomBars = p.count
                     } label: {
                         Text(p.label)
                             .font(.system(size: 8, weight: isSelected ? .bold : .medium, design: .monospaced).monospacedDigit())
@@ -2251,32 +2265,187 @@ struct CandlestickChartView: View {
 
             let count = candles.count
             let spacing = chartPlotWidth / CGFloat(max(1, count))
-            let barWidth = max(2.0, min(14.0, spacing * 0.72))
+            let barWidth = max(1.0, min(14.0, spacing * 0.72))
             let wickWidth: CGFloat = max(1.0, min(1.8, barWidth * 0.16))
 
+            let curY: CGFloat? = {
+                guard let last = candles.last else { return nil }
+                return priceAreaHeight - CGFloat((last.close - paddedMin) / totalRange) * priceAreaHeight
+            }()
+
+            let gridLevels: [(price: Double, yRatio: CGFloat)] = [
+                (paddedMax, 0.06),
+                (paddedMin + totalRange * 0.66, 0.36),
+                (paddedMin + totalRange * 0.33, 0.67),
+                (paddedMin, 0.94)
+            ]
+
             ZStack(alignment: .topLeading) {
-                // Group 1: Background grid & reference price levels (4 clean levels)
+                // High-Performance Metal-Accelerated Canvas for all K-line and Volume rendering
+                Canvas { context, size in
+                    // 1. Grid Lines
+                    for level in gridLevels {
+                        let y = priceAreaHeight * level.yRatio
+                        var p = Path()
+                        p.move(to: CGPoint(x: 0, y: y))
+                        p.addLine(to: CGPoint(x: chartPlotWidth, y: y))
+                        context.stroke(p, with: .color(Theme.controlStroke.opacity(0.25)), style: StrokeStyle(lineWidth: 0.5, dash: [4, 4]))
+                    }
+
+                    // Separation line between price area and volume area
+                    var sep = Path()
+                    sep.move(to: CGPoint(x: 0, y: priceAreaHeight + 1.5))
+                    sep.addLine(to: CGPoint(x: chartPlotWidth, y: priceAreaHeight + 1.5))
+                    context.stroke(sep, with: .color(Theme.controlStroke.opacity(0.35)), lineWidth: 0.5)
+
+                    // 2. Baselines (Entry, Liq, TP, SL)
+                    if entryPrice >= paddedMin && entryPrice <= paddedMax {
+                        let y = priceAreaHeight - CGFloat((entryPrice - paddedMin) / totalRange) * priceAreaHeight
+                        var p = Path()
+                        p.move(to: CGPoint(x: 0, y: y))
+                        p.addLine(to: CGPoint(x: max(0, chartPlotWidth - 3), y: y))
+                        context.stroke(p, with: .color(Theme.amber), style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+                    }
+
+                    if liquidationPrice >= paddedMin && liquidationPrice <= paddedMax && liquidationPrice < 1e12 {
+                        let y = priceAreaHeight - CGFloat((liquidationPrice - paddedMin) / totalRange) * priceAreaHeight
+                        var p = Path()
+                        p.move(to: CGPoint(x: 0, y: y))
+                        p.addLine(to: CGPoint(x: max(0, chartPlotWidth - 3), y: y))
+                        context.stroke(p, with: .color(Theme.red), style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+                    }
+
+                    if let tp = takeProfitPrice, tp >= paddedMin && tp <= paddedMax {
+                        let y = priceAreaHeight - CGFloat((tp - paddedMin) / totalRange) * priceAreaHeight
+                        var p = Path()
+                        p.move(to: CGPoint(x: 0, y: y))
+                        p.addLine(to: CGPoint(x: max(0, chartPlotWidth - 3), y: y))
+                        context.stroke(p, with: .color(Theme.green), style: StrokeStyle(lineWidth: 1.1, dash: [3, 2]))
+                    }
+
+                    if let sl = stopLossPrice, sl >= paddedMin && sl <= paddedMax {
+                        let y = priceAreaHeight - CGFloat((sl - paddedMin) / totalRange) * priceAreaHeight
+                        var p = Path()
+                        p.move(to: CGPoint(x: 0, y: y))
+                        p.addLine(to: CGPoint(x: max(0, chartPlotWidth - 3), y: y))
+                        context.stroke(p, with: .color(Theme.red), style: StrokeStyle(lineWidth: 1.1, dash: [3, 2]))
+                    }
+
+                    // 3. Batched Candlesticks (Wicks, Bodies, Volumes)
+                    var upWicks = Path()
+                    var downWicks = Path()
+                    var upBodies = Path()
+                    var downBodies = Path()
+                    var upVols = Path()
+                    var downVols = Path()
+
+                    let corner = max(0.5, min(1.8, barWidth * 0.12))
+
+                    for (idx, candle) in candles.enumerated() {
+                        let cx = CGFloat(idx) * spacing + spacing / 2
+                        let isUp = candle.isUp
+
+                        let highY = priceAreaHeight - CGFloat((candle.high - paddedMin) / totalRange) * priceAreaHeight
+                        let lowY = priceAreaHeight - CGFloat((candle.low - paddedMin) / totalRange) * priceAreaHeight
+                        let openY = priceAreaHeight - CGFloat((candle.open - paddedMin) / totalRange) * priceAreaHeight
+                        let closeY = priceAreaHeight - CGFloat((candle.close - paddedMin) / totalRange) * priceAreaHeight
+
+                        let bodyTop = min(openY, closeY)
+                        let bodyHeight = max(1.5, abs(openY - closeY))
+                        let bodyRect = CGRect(x: cx - barWidth / 2, y: bodyTop, width: barWidth, height: bodyHeight)
+
+                        let vHeight = max(1.5, CGFloat(candle.volume / safeMaxVol) * volAreaHeight)
+                        let volRect = CGRect(x: cx - barWidth / 2, y: h - vHeight, width: barWidth, height: vHeight)
+
+                        if isUp {
+                            upWicks.move(to: CGPoint(x: cx, y: highY))
+                            upWicks.addLine(to: CGPoint(x: cx, y: lowY))
+                            upBodies.addRoundedRect(in: bodyRect, cornerSize: CGSize(width: corner, height: corner))
+                            upVols.addRoundedRect(in: volRect, cornerSize: CGSize(width: 0.5, height: 0.5))
+                        } else {
+                            downWicks.move(to: CGPoint(x: cx, y: highY))
+                            downWicks.addLine(to: CGPoint(x: cx, y: lowY))
+                            downBodies.addRoundedRect(in: bodyRect, cornerSize: CGSize(width: corner, height: corner))
+                            downVols.addRoundedRect(in: volRect, cornerSize: CGSize(width: 0.5, height: 0.5))
+                        }
+                    }
+
+                    // Execute batch draw calls
+                    context.stroke(upWicks, with: .color(Theme.green), lineWidth: wickWidth)
+                    context.stroke(downWicks, with: .color(Theme.red), lineWidth: wickWidth)
+                    context.fill(upBodies, with: .color(Theme.green))
+                    context.fill(downBodies, with: .color(Theme.red))
+                    context.fill(upVols, with: .color(Theme.green.opacity(0.35)))
+                    context.fill(downVols, with: .color(Theme.red.opacity(0.35)))
+
+                    // 4. Moving Averages
+                    if showMA && !ma7Values.isEmpty {
+                        var ma7Path = Path()
+                        var started = false
+                        for (idx, valOpt) in ma7Values.enumerated() {
+                            guard let val = valOpt else { continue }
+                            let x = CGFloat(idx) * spacing + spacing / 2
+                            let y = priceAreaHeight - CGFloat((val - paddedMin) / totalRange) * priceAreaHeight
+                            if !started {
+                                ma7Path.move(to: CGPoint(x: x, y: y))
+                                started = true
+                            } else {
+                                ma7Path.addLine(to: CGPoint(x: x, y: y))
+                            }
+                        }
+                        context.stroke(ma7Path, with: .color(Color(hex: 0x38bdf8)), style: StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round))
+                    }
+
+                    if showMA && !ma25Values.isEmpty {
+                        var ma25Path = Path()
+                        var started = false
+                        for (idx, valOpt) in ma25Values.enumerated() {
+                            guard let val = valOpt else { continue }
+                            let x = CGFloat(idx) * spacing + spacing / 2
+                            let y = priceAreaHeight - CGFloat((val - paddedMin) / totalRange) * priceAreaHeight
+                            if !started {
+                                ma25Path.move(to: CGPoint(x: x, y: y))
+                                started = true
+                            } else {
+                                ma25Path.addLine(to: CGPoint(x: x, y: y))
+                            }
+                        }
+                        context.stroke(ma25Path, with: .color(Color(hex: 0xfbbf24)), style: StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round))
+                    }
+
+                    // 5. Live Market Price Dashed Pointer
+                    if let lastCandle = candles.last {
+                        let lastY = priceAreaHeight - CGFloat((lastCandle.close - paddedMin) / totalRange) * priceAreaHeight
+                        let cursorColor = lastCandle.isUp ? Theme.green : Theme.red
+                        var p = Path()
+                        p.move(to: CGPoint(x: max(0, chartPlotWidth - 25), y: lastY))
+                        p.addLine(to: CGPoint(x: chartPlotWidth, y: lastY))
+                        context.stroke(p, with: .color(cursorColor.opacity(0.6)), style: StrokeStyle(lineWidth: 0.8, dash: [3, 2]))
+                    }
+
+                    // 6. Crosshair Cursor & Dot
+                    if let hovered = hoveredCandle,
+                       let hoverIdx = candles.firstIndex(where: { $0.id == hovered.id }) {
+                        let hx = CGFloat(hoverIdx) * spacing + spacing / 2
+                        let hy = priceAreaHeight - CGFloat((hovered.close - paddedMin) / totalRange) * priceAreaHeight
+
+                        var cross = Path()
+                        cross.move(to: CGPoint(x: hx, y: 0))
+                        cross.addLine(to: CGPoint(x: hx, y: h))
+                        cross.move(to: CGPoint(x: 0, y: hy))
+                        cross.addLine(to: CGPoint(x: chartPlotWidth, y: hy))
+                        context.stroke(cross, with: .color(Theme.text.opacity(0.35)), style: StrokeStyle(lineWidth: 0.8, dash: [3, 3]))
+
+                        let dotRect = CGRect(x: hx - 2.5, y: hy - 2.5, width: 5, height: 5)
+                        context.fill(Path(ellipseIn: dotRect), with: .color(hovered.isUp ? Theme.green : Theme.red))
+                    }
+                }
+
+                // Overlay Text Badges & Axis Labels
                 Group {
-                    let curY: CGFloat? = {
-                        guard let last = candles.last else { return nil }
-                        return priceAreaHeight - CGFloat((last.close - paddedMin) / totalRange) * priceAreaHeight
-                    }()
-
-                    let gridLevels: [(price: Double, yRatio: CGFloat)] = [
-                        (paddedMax, 0.06),
-                        (paddedMin + totalRange * 0.66, 0.36),
-                        (paddedMin + totalRange * 0.33, 0.67),
-                        (paddedMin, 0.94)
-                    ]
-
+                    // Grid Right Axis Price Labels
                     ForEach(gridLevels, id: \.price) { level in
                         let y = priceAreaHeight * level.yRatio
-                        Path { p in
-                            p.move(to: CGPoint(x: 0, y: y))
-                            p.addLine(to: CGPoint(x: chartPlotWidth, y: y))
-                        }
-                        .stroke(Theme.controlStroke.opacity(0.25), style: StrokeStyle(lineWidth: 0.5, dash: [4, 4]))
-
                         let isNearCursor = (curY != nil) && abs(y - curY!) < 11
                         if !isNearCursor {
                             Text(Fmt.price(level.price))
@@ -2286,271 +2455,105 @@ struct CandlestickChartView: View {
                         }
                     }
 
-                    // Separation line between price area and volume area
-                    Path { p in
-                        p.move(to: CGPoint(x: 0, y: priceAreaHeight + 1.5))
-                        p.addLine(to: CGPoint(x: chartPlotWidth, y: priceAreaHeight + 1.5))
-                    }
-                    .stroke(Theme.controlStroke.opacity(0.35), lineWidth: 0.5)
-                }
-
-                // Group 2: Key Price Baselines (Entry, Liq, TP, SL)
-                Group {
-                    // Entry Price Baseline:
+                    // Entry Price Badge
                     if entryPrice >= paddedMin && entryPrice <= paddedMax {
                         let y = priceAreaHeight - CGFloat((entryPrice - paddedMin) / totalRange) * priceAreaHeight
-                        Path { p in
-                            p.move(to: CGPoint(x: 0, y: y))
-                            p.addLine(to: CGPoint(x: max(0, chartPlotWidth - 3), y: y))
-                        }
-                        .stroke(Theme.amber, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
-
                         HStack(spacing: 1.5) {
-                            Text("成本")
-                                .font(.system(size: 6.5, weight: .bold))
-                            Text(Fmt.price(entryPrice))
-                                .font(.system(size: 7, weight: .semibold, design: .monospaced).monospacedDigit())
+                            Text("成本").font(.system(size: 6.5, weight: .bold))
+                            Text(Fmt.price(entryPrice)).font(.system(size: 7, weight: .semibold, design: .monospaced).monospacedDigit())
                         }
                         .foregroundColor(Theme.amber)
                         .padding(.horizontal, 3)
                         .frame(height: 12)
-                        .background(
-                            RoundedRectangle(cornerRadius: 2)
-                                .fill(Theme.cardFill)
-                                .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(Theme.amber, lineWidth: 0.6))
-                        )
+                        .background(RoundedRectangle(cornerRadius: 2).fill(Theme.cardFill).overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(Theme.amber, lineWidth: 0.6)))
                         .position(x: labelX, y: max(6, min(priceAreaHeight - 6, y)))
                     } else if entryPrice > paddedMax {
-                        // Pinned at top edge
                         HStack(spacing: 1.5) {
-                            Image(systemName: "arrow.up")
-                                .font(.system(size: 5.5, weight: .bold))
-                            Text("成本")
-                                .font(.system(size: 6.5, weight: .bold))
-                            Text(Fmt.price(entryPrice))
-                                .font(.system(size: 7, weight: .semibold, design: .monospaced).monospacedDigit())
+                            Image(systemName: "arrow.up").font(.system(size: 5.5, weight: .bold))
+                            Text("成本").font(.system(size: 6.5, weight: .bold))
+                            Text(Fmt.price(entryPrice)).font(.system(size: 7, weight: .semibold, design: .monospaced).monospacedDigit())
                         }
                         .foregroundColor(Theme.amber)
                         .padding(.horizontal, 3)
                         .frame(height: 12)
-                        .background(
-                            RoundedRectangle(cornerRadius: 2)
-                                .fill(Theme.cardFill)
-                                .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(Theme.amber.opacity(0.8), lineWidth: 0.6))
-                        )
+                        .background(RoundedRectangle(cornerRadius: 2).fill(Theme.cardFill).overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(Theme.amber.opacity(0.8), lineWidth: 0.6)))
                         .position(x: labelX, y: 7)
                     }
 
-                    // Liquidation Price Line
+                    // Liquidation Price Badge
                     if liquidationPrice >= paddedMin && liquidationPrice <= paddedMax && liquidationPrice < 1e12 {
                         let y = priceAreaHeight - CGFloat((liquidationPrice - paddedMin) / totalRange) * priceAreaHeight
-                        Path { p in
-                            p.move(to: CGPoint(x: 0, y: y))
-                            p.addLine(to: CGPoint(x: max(0, chartPlotWidth - 3), y: y))
-                        }
-                        .stroke(Theme.red, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
-
                         HStack(spacing: 1.5) {
-                            Text("强平")
-                                .font(.system(size: 6.5, weight: .bold))
-                            Text(Fmt.price(liquidationPrice))
-                                .font(.system(size: 7, weight: .semibold, design: .monospaced).monospacedDigit())
+                            Text("强平").font(.system(size: 6.5, weight: .bold))
+                            Text(Fmt.price(liquidationPrice)).font(.system(size: 7, weight: .semibold, design: .monospaced).monospacedDigit())
                         }
                         .foregroundColor(Theme.red)
                         .padding(.horizontal, 3)
                         .frame(height: 12)
-                        .background(
-                            RoundedRectangle(cornerRadius: 2)
-                                .fill(Theme.cardFill)
-                                .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(Theme.red, lineWidth: 0.6))
-                        )
+                        .background(RoundedRectangle(cornerRadius: 2).fill(Theme.cardFill).overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(Theme.red, lineWidth: 0.6)))
                         .position(x: labelX, y: max(6, min(priceAreaHeight - 6, y)))
                     }
 
-                    // Take Profit Baseline
+                    // Take Profit Badge
                     if let tp = takeProfitPrice {
                         if tp >= paddedMin && tp <= paddedMax {
                             let y = priceAreaHeight - CGFloat((tp - paddedMin) / totalRange) * priceAreaHeight
-                            Path { p in
-                                p.move(to: CGPoint(x: 0, y: y))
-                                p.addLine(to: CGPoint(x: max(0, chartPlotWidth - 3), y: y))
-                            }
-                            .stroke(Theme.green, style: StrokeStyle(lineWidth: 1.1, dash: [3, 2]))
-
                             HStack(spacing: 1.5) {
-                                Text("止盈")
-                                    .font(.system(size: 6.5, weight: .bold))
-                                Text(Fmt.price(tp))
-                                    .font(.system(size: 7, weight: .semibold, design: .monospaced).monospacedDigit())
+                                Text("止盈").font(.system(size: 6.5, weight: .bold))
+                                Text(Fmt.price(tp)).font(.system(size: 7, weight: .semibold, design: .monospaced).monospacedDigit())
                             }
                             .foregroundColor(Theme.green)
                             .padding(.horizontal, 3)
                             .frame(height: 12)
-                            .background(
-                                RoundedRectangle(cornerRadius: 2)
-                                    .fill(Theme.cardFill)
-                                    .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(Theme.green, lineWidth: 0.6))
-                            )
+                            .background(RoundedRectangle(cornerRadius: 2).fill(Theme.cardFill).overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(Theme.green, lineWidth: 0.6)))
                             .position(x: labelX, y: max(6, min(priceAreaHeight - 6, y)))
                         } else if tp > paddedMax {
                             HStack(spacing: 1.5) {
-                                Image(systemName: "arrow.up")
-                                    .font(.system(size: 5.5, weight: .bold))
-                                Text("止盈")
-                                    .font(.system(size: 6.5, weight: .bold))
-                                Text(Fmt.price(tp))
-                                    .font(.system(size: 7, weight: .semibold, design: .monospaced).monospacedDigit())
+                                Image(systemName: "arrow.up").font(.system(size: 5.5, weight: .bold))
+                                Text("止盈").font(.system(size: 6.5, weight: .bold))
+                                Text(Fmt.price(tp)).font(.system(size: 7, weight: .semibold, design: .monospaced).monospacedDigit())
                             }
                             .foregroundColor(Theme.green)
                             .padding(.horizontal, 3)
                             .frame(height: 12)
-                            .background(
-                                RoundedRectangle(cornerRadius: 2)
-                                    .fill(Theme.cardFill)
-                                    .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(Theme.green.opacity(0.8), lineWidth: 0.6))
-                            )
+                            .background(RoundedRectangle(cornerRadius: 2).fill(Theme.cardFill).overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(Theme.green.opacity(0.8), lineWidth: 0.6)))
                             .position(x: labelX, y: 7)
                         }
                     }
 
-                    // Stop Loss Baseline
+                    // Stop Loss Badge
                     if let sl = stopLossPrice {
                         if sl >= paddedMin && sl <= paddedMax {
                             let y = priceAreaHeight - CGFloat((sl - paddedMin) / totalRange) * priceAreaHeight
-                            Path { p in
-                                p.move(to: CGPoint(x: 0, y: y))
-                                p.addLine(to: CGPoint(x: max(0, chartPlotWidth - 3), y: y))
-                            }
-                            .stroke(Theme.red, style: StrokeStyle(lineWidth: 1.1, dash: [3, 2]))
-
                             HStack(spacing: 1.5) {
-                                Text("止损")
-                                    .font(.system(size: 6.5, weight: .bold))
-                                Text(Fmt.price(sl))
-                                    .font(.system(size: 7, weight: .semibold, design: .monospaced).monospacedDigit())
+                                Text("止损").font(.system(size: 6.5, weight: .bold))
+                                Text(Fmt.price(sl)).font(.system(size: 7, weight: .semibold, design: .monospaced).monospacedDigit())
                             }
                             .foregroundColor(Theme.red)
                             .padding(.horizontal, 3)
                             .frame(height: 12)
-                            .background(
-                                RoundedRectangle(cornerRadius: 2)
-                                    .fill(Theme.cardFill)
-                                    .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(Theme.red, lineWidth: 0.6))
-                            )
+                            .background(RoundedRectangle(cornerRadius: 2).fill(Theme.cardFill).overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(Theme.red, lineWidth: 0.6)))
                             .position(x: labelX, y: max(6, min(priceAreaHeight - 6, y)))
                         } else if sl < paddedMin {
                             HStack(spacing: 1.5) {
-                                Image(systemName: "arrow.down")
-                                    .font(.system(size: 5.5, weight: .bold))
-                                Text("止损")
-                                    .font(.system(size: 6.5, weight: .bold))
-                                Text(Fmt.price(sl))
-                                    .font(.system(size: 7, weight: .semibold, design: .monospaced).monospacedDigit())
+                                Image(systemName: "arrow.down").font(.system(size: 5.5, weight: .bold))
+                                Text("止损").font(.system(size: 6.5, weight: .bold))
+                                Text(Fmt.price(sl)).font(.system(size: 7, weight: .semibold, design: .monospaced).monospacedDigit())
                             }
                             .foregroundColor(Theme.red)
                             .padding(.horizontal, 3)
                             .frame(height: 12)
-                            .background(
-                                RoundedRectangle(cornerRadius: 2)
-                                    .fill(Theme.cardFill)
-                                    .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(Theme.red.opacity(0.8), lineWidth: 0.6))
-                            )
+                            .background(RoundedRectangle(cornerRadius: 2).fill(Theme.cardFill).overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(Theme.red.opacity(0.8), lineWidth: 0.6)))
                             .position(x: labelX, y: priceAreaHeight - 7)
                         }
                     }
-                }
 
-                // Group 3: Candlesticks & MAs & Live Price Pointer
-                Group {
-                    // Candlestick bars & Volume bars
-                    ForEach(Array(candles.enumerated()), id: \.element.id) { idx, candle in
-                        let cx = CGFloat(idx) * spacing + spacing / 2
-                        let isUp = candle.isUp
-                        let color = isUp ? Theme.green : Theme.red
-
-                        // Price Y values
-                        let highY = priceAreaHeight - CGFloat((candle.high - paddedMin) / totalRange) * priceAreaHeight
-                        let lowY = priceAreaHeight - CGFloat((candle.low - paddedMin) / totalRange) * priceAreaHeight
-                        let openY = priceAreaHeight - CGFloat((candle.open - paddedMin) / totalRange) * priceAreaHeight
-                        let closeY = priceAreaHeight - CGFloat((candle.close - paddedMin) / totalRange) * priceAreaHeight
-
-                        let bodyTop = min(openY, closeY)
-                        let bodyHeight = max(1.5, abs(openY - closeY))
-
-                        // Wick Line
-                        Path { p in
-                            p.move(to: CGPoint(x: cx, y: highY))
-                            p.addLine(to: CGPoint(x: cx, y: lowY))
-                        }
-                        .stroke(color, lineWidth: wickWidth)
-
-                        // Body Rectangle
-                        RoundedRectangle(cornerRadius: max(0.5, min(1.8, barWidth * 0.12)))
-                            .fill(color)
-                            .frame(width: barWidth, height: bodyHeight)
-                            .position(x: cx, y: bodyTop + bodyHeight / 2)
-
-                        // Volume Bar (at bottom)
-                        let vHeight = max(1.5, CGFloat(candle.volume / safeMaxVol) * volAreaHeight)
-                        RoundedRectangle(cornerRadius: 0.5)
-                            .fill(color.opacity(0.35))
-                            .frame(width: barWidth, height: vHeight)
-                            .position(x: cx, y: h - vHeight / 2)
-                    }
-
-                    // MA7 Path (Sky Blue)
-                    if showMA && !ma7Values.isEmpty {
-                        Path { p in
-                            var started = false
-                            for (idx, valOpt) in ma7Values.enumerated() {
-                                guard let val = valOpt else { continue }
-                                let x = CGFloat(idx) * spacing + spacing / 2
-                                let y = priceAreaHeight - CGFloat((val - paddedMin) / totalRange) * priceAreaHeight
-                                if !started {
-                                    p.move(to: CGPoint(x: x, y: y))
-                                    started = true
-                                } else {
-                                    p.addLine(to: CGPoint(x: x, y: y))
-                                }
-                            }
-                        }
-                        .stroke(Color(hex: 0x38bdf8), style: StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round))
-                    }
-
-                    // MA25 Path (Gold Yellow)
-                    if showMA && !ma25Values.isEmpty {
-                        Path { p in
-                            var started = false
-                            for (idx, valOpt) in ma25Values.enumerated() {
-                                guard let val = valOpt else { continue }
-                                let x = CGFloat(idx) * spacing + spacing / 2
-                                let y = priceAreaHeight - CGFloat((val - paddedMin) / totalRange) * priceAreaHeight
-                                if !started {
-                                    p.move(to: CGPoint(x: x, y: y))
-                                    started = true
-                                } else {
-                                    p.addLine(to: CGPoint(x: x, y: y))
-                                }
-                            }
-                        }
-                        .stroke(Color(hex: 0xfbbf24), style: StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round))
-                    }
-
-                    // Live Market Price Pointer & Axis Badge (TradingView Style)
+                    // Live Price Badge on Right Axis
                     if let lastCandle = candles.last {
                         let lastClose = lastCandle.close
                         let lastY = priceAreaHeight - CGFloat((lastClose - paddedMin) / totalRange) * priceAreaHeight
-                        let isUp = lastCandle.isUp
-                        let cursorColor = isUp ? Theme.green : Theme.red
+                        let cursorColor = lastCandle.isUp ? Theme.green : Theme.red
 
-                        // Dashed Pointer Line from last candle to axis
-                        Path { p in
-                            p.move(to: CGPoint(x: max(0, chartPlotWidth - 25), y: lastY))
-                            p.addLine(to: CGPoint(x: chartPlotWidth, y: lastY))
-                        }
-                        .stroke(cursorColor.opacity(0.6), style: StrokeStyle(lineWidth: 0.8, dash: [3, 2]))
-
-                        // Solid Price Badge on Right Axis
                         Text(Fmt.price(lastClose))
                             .font(.system(size: 7, weight: .bold, design: .monospaced).monospacedDigit())
                             .foregroundColor(.white)
@@ -2563,10 +2566,7 @@ struct CandlestickChartView: View {
                             )
                             .position(x: labelX, y: max(7, min(priceAreaHeight - 7, lastY)))
                     }
-                }
 
-                // Group 4: High / Low Peak Labels & Crosshair Cursor
-                Group {
                     // High / Low Peak Labels
                     if let maxIdx = candles.firstIndex(where: { $0.high == cMax }),
                        let minIdx = candles.firstIndex(where: { $0.low == cMin }) {
@@ -2586,29 +2586,20 @@ struct CandlestickChartView: View {
                         }
                         .position(x: min(max(30, lowX), chartPlotWidth - 30), y: min(priceAreaHeight - 5, lowY + 7))
                     }
-
-                    // Crosshair Cursor & Highlight Dot
-                    if let hovered = hoveredCandle,
-                       let hoverIdx = candles.firstIndex(where: { $0.id == hovered.id }) {
-                        let hx = CGFloat(hoverIdx) * spacing + spacing / 2
-                        let hy = priceAreaHeight - CGFloat((hovered.close - paddedMin) / totalRange) * priceAreaHeight
-
-                        Path { p in
-                            p.move(to: CGPoint(x: hx, y: 0))
-                            p.addLine(to: CGPoint(x: hx, y: h))
-                            p.move(to: CGPoint(x: 0, y: hy))
-                            p.addLine(to: CGPoint(x: chartPlotWidth, y: hy))
-                        }
-                        .stroke(Theme.text.opacity(0.35), style: StrokeStyle(lineWidth: 0.8, dash: [3, 3]))
-
-                        Circle()
-                            .fill(hovered.isUp ? Theme.green : Theme.red)
-                            .frame(width: 5, height: 5)
-                            .position(x: hx, y: hy)
-                    }
                 }
             }
             .contentShape(Rectangle())
+            .onContinuousHover { phase in
+                switch phase {
+                case .active(let loc):
+                    let idx = min(candles.count - 1, max(0, Int(loc.x / spacing)))
+                    if idx >= 0 && idx < candles.count {
+                        hoveredCandle = candles[idx]
+                    }
+                case .ended:
+                    hoveredCandle = nil
+                }
+            }
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { val in

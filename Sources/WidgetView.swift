@@ -15,13 +15,13 @@ enum WidgetMetrics {
     static let compactHeight: CGFloat = 64
     static let chartHeight: CGFloat = 196
     static let bannerHeight: CGFloat = 44
-    static var detailHeight: CGFloat { 562 }
-    static func detailHeight(showTrading: Bool, isChartExpanded: Bool = false, isVolumeTrayExpanded: Bool = false, is10Depth: Bool = false) -> CGFloat {
-        var base: CGFloat = 562
+    static var detailHeight: CGFloat { 566 }
+    static func detailHeight(showTrading: Bool, isChartExpanded: Bool = false, isVolumeTrayExpanded: Bool = false, is10Depth: Bool = false, hasPosition: Bool = true) -> CGFloat {
+        var base: CGFloat = hasPosition ? 566 : 460
         if isChartExpanded { base += 55 }
         if isVolumeTrayExpanded { base += 28 }
         if is10Depth { base += 70 }
-        if showTrading { base += 225 }
+        if hasPosition && showTrading { base += 195 }
         return base
     }
 
