@@ -25,9 +25,29 @@
 | --- | --- |
 | <img src="docs/compact.png" width="330" alt="紧凑模式"> | <img src="docs/privacy.png" width="430" alt="隐私模式"> |
 
+| 持仓列表与迷你曲线 | 持仓骨架占位加载态 |
+| --- | --- |
+| <img src="docs/positions.png" width="380" alt="持仓列表"> | <img src="docs/positions-loading.png" width="380" alt="持仓加载态"> |
+
+| 异动提醒胶囊 | 持仓行布局细节 |
+| --- | --- |
+| <img src="docs/anomaly-3.11.0.png" width="380" alt="异动提醒"> | <img src="docs/row-layout-3.9.10.png" width="380" alt="持仓行布局"> |
+
 <img src="docs/settings.png" width="430" alt="设置">
 
 > 截图中的金额来自本机真实账户，仅作功能展示。分享前请开启隐私模式，或自行打码。
+
+## 架构与数据流
+
+```mermaid
+flowchart LR
+    A[只读 API 客户端<br/>Binance / OKX GET] --> B[3s 账户与持仓轮询<br/>10s 曲线采样]
+    B --> C[本地 0600 持久化<br/>config & history JSON]
+    B --> D[异动检测引擎<br/>瞬时涨跌幅 & 浮盈阈值]
+    B --> E[SwiftUI + Metal Canvas<br/>悬浮窗与迷你 K 线渲染]
+    D --> E
+    C --> E
+```
 
 ## 安装与首次使用
 
